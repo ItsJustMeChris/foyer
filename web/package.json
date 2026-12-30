@@ -13,9 +13,13 @@
   "dependencies": {
     "@fontsource-variable/hanken-grotesk": "6.0.2",
     "@fontsource-variable/sofia-sans-extra-condensed": "6.0.1",
+    "@mediabunny/ac3": "1.66.8",
+    "@mediabunny/dts": "1.66.8",
+    "@mediabunny/truehd": "1.66.8",
     "@tanstack/react-query": "5.109.0",
     "hls.js": "1.7.5",
     "idb-keyval": "6.3.0",
+    "mediabunny": "1.66.8",
     "mpegts.js": "1.8.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",

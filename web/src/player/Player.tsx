@@ -12,7 +12,7 @@ import { Failure, Loading, Picture } from "../ui/cards.tsx";
 import { Icon, type IconName } from "../ui/icons.tsx";
 import { closeMenu, openMenu } from "../ui/menu.tsx";
 import { activeMarker, fetchIntros, hasIntro, introURL } from "./introdb.ts";
-import { attach, type Cue, firstMethod, isText, type Method, methodName, qualities, type Quality, type Request, streams } from "./source.ts";
+import { attach, canRemux, localMethod, plexMethod, type Cue, firstMethod, isText, type Method, methodName, qualities, type Quality, type Request, streams } from "./source.ts";
 import "../styles/player.css";
 
 export default function Player() {
@@ -56,34 +56,47 @@ function Screen({ item, asked, version, copies, server, stage, leave }: { item: 
   const [audio, setAudio] = useState(() => audios.find((s) => s.selected) ?? audios[0]), [sub, setSub] = useState(() => subs.find((s) => s.selected)), lastSub = useRef(sub ?? subs[0]);
   const [plan, setPlan] = useState<Plan>(() => { const burn = !!sub && !isText(sub); return { method: server.transcode ? firstMethod(media, part, prefs.quality, audio, burn) : part.container === "hls" ? "hls" : "direct", quality: prefs.quality, audio: audio?.id, burn, start: params.has("start") ? Number(params.get("start")) || 0 : (item.viewOffset ?? 0) / 1000, session: newSession() }; });
   const [time, setTime] = useState(plan.start), [length, setLength] = useState((item.duration ?? 0) / 1000), [paused, setPaused] = useState(false), [waiting, setWaiting] = useState(true), [error, setError] = useState<string>();
+  const [localAudio, describeAudio] = useState("");
   const [cues, setCues] = useState<Cue[]>([]), [awake, setAwake] = useState(true), [stats, setStats] = useState(false), [speed, setSpeed] = useState(1), [full, setFull] = useState(false), [stay, setStay] = useState(false);
   const playlist = params.get("playlist"), next = useQuery({ queryKey: ["next", server.id, item.ratingKey, playlist], queryFn: async () => { if (!playlist || !server.personal) return (await server.next(asked)) ?? null; const all = await server.personal.playlistItems(playlist); return all[all.findIndex((i) => i.ratingKey === asked.ratingKey) + 1] ?? null; } }).data;
   const request = useMemo((): Request => ({ item, media: version, quality: plan.quality, method: plan.method, burn: plan.burn, session: plan.session }), [item, version, plan]);
 
   // ---- Loading ----
+  const lastPosition = useRef(plan.start);
   const again = useCallback((change: Partial<Plan>) => setPlan((p) => { const v = video.current; return { ...p, start: v?.currentTime || p.start, ...change, session: newSession() }; }), []);
   useEffect(() => {
     const v = video.current!; let off: (() => void) | undefined, gone = false;
-    setWaiting(true); setError(undefined);
+    setWaiting(true); setError(undefined); describeAudio("");
+    let rejected = false;
     const failed = (why: string) => {
-      if (gone) return;
-      if (!server.transcode) { setError(why); return; }
-      const order: Method[] = ["direct", "repackage", "convert"], step = order[order.indexOf(plan.method) + 1];
-      step ? again({ method: step, start: v.currentTime || plan.start }) : setError(why);
+      if (gone || rejected) return;
+      rejected = true;
+      if (plan.method === "direct" && !plan.burn && canRemux(media, part)) {
+        again({ method:"browser", start:v.currentTime || plan.start });
+      } else if (plan.method === "repackage" && server.transcode) {
+        again({method:"convert", start:v.currentTime || plan.start});
+      } else { setWaiting(false); setError(why); }
     };
     void (async () => {
       try {
         // The server converts whichever tracks are selected on the file, so set those first.
-        if (plan.method !== "direct") await server.transcode?.selectStreams(part.id, plan.audio, plan.burn ? sub?.id : 0).catch(() => {});
+        if (!localMethod(plan.method)) await server.transcode?.selectStreams(part.id, plan.audio, plan.burn ? sub?.id : 0).catch(() => {});
         const url = await server.source(request);
         if (gone) return;
-        const let_go = await attach(v, url, plan.method, plan.start, failed);
-        if (gone) return let_go();
-        off = let_go;
+        if (plan.method === "browser") {
+          const {attachBrowserStream} = await import("./browser-stream.ts");
+          if (gone) return;
+          const selected = Math.max(0, audios.findIndex(a => a.id === plan.audio));
+          off = attachBrowserStream(v, url, plan.start, selected, failed, describeAudio);
+        } else {
+          const let_go = await attach(v, url, plan.method, plan.start, failed);
+          if (gone) return let_go();
+          off = let_go;
+        }
         await v.play().catch((e: Error) => { if (e.name === "NotAllowedError") setWaiting(false); });
       } catch (e) { failed((e as Error).message); }
     })();
-    return () => { gone = true; off?.(); if (plan.method !== "direct") void server.transcode?.stop(plan.session).catch(() => {}); };
+    return () => { gone = true; lastPosition.current = v.currentTime || plan.start; off?.(); if (!localMethod(plan.method)) void server.transcode?.stop(plan.session).catch(() => {}); };
   }, [plan]);
 
   useEffect(() => {
@@ -104,7 +117,7 @@ function Screen({ item, asked, version, copies, server, stage, leave }: { item: 
 
   // ---- Telling the server ----
   const report = useCallback((state: "playing" | "paused" | "buffering" | "stopped", keepalive = false) => {
-    const v = video.current, at = Math.round((v?.currentTime || plan.start) * 1000);
+    const v = video.current, at = Math.round((v?.currentTime || lastPosition.current || plan.start) * 1000);
     return server.report(item, state, at, plan.session, keepalive).catch(() => {});
   }, [server, item, plan]);
   const latest = useRef(report); latest.current = report;
@@ -113,7 +126,7 @@ function Screen({ item, asked, version, copies, server, stage, leave }: { item: 
     const v = video.current!, bye = () => void latest.current("stopped", true);
     addEventListener("pagehide", bye);
     // The video is about to go, so remember where it was.
-    return () => { removeEventListener("pagehide", bye); const at = v.currentTime; void latest.current("stopped", true).then(() => { if (at) void refresh(); }); };
+    return () => { removeEventListener("pagehide", bye); const at = v.currentTime || lastPosition.current; void latest.current("stopped", true).then(() => { if (at) void refresh(); }); };
   }, []);
 
   // ---- Transport ----
@@ -207,10 +220,10 @@ function Screen({ item, asked, version, copies, server, stage, leave }: { item: 
         onEnded={() => (next && prefs.autoplay ? playNext() : leave())} />
       {cue.length > 0 && <div className="subtitles" data-lift={shown} style={{ "--scale": prefs.subtitleScale } as CSSProperties}>{cue.map((c, i) => <p key={i}><Styled text={c.text} /></p>)}</div>}
       {waiting && !error && <Loading />}
-      {error && <div className="problem"><h2>This won't play</h2><p>{error}</p><div className="actions"><button className="button primary" onClick={() => again({ method: server.transcode ? firstMethod(media, part, plan.quality, audio, plan.burn) : plan.method })}>Try again</button>{server.transcode && plan.quality === "original" && <button className="button quiet" onClick={() => chooseQuality("1080")}>Convert to 1080p</button>}<button className="button quiet" onClick={leave}>Close</button></div></div>}
+      {error && <div className="problem"><h2>This won't play</h2><p>{error}</p><div className="actions"><button className="button primary" onClick={() => again({ method: server.transcode ? firstMethod(media, part, plan.quality, audio, plan.burn) : plan.method })}>Try again</button>{server.transcode && localMethod(plan.method) && <button className="button quiet" onClick={() => again({method: plexMethod(media, part)})}>Use Plex playback</button>}{server.transcode && plan.quality === "original" && <button className="button quiet" onClick={() => chooseQuality("1080")}>Convert to 1080p</button>}<button className="button quiet" onClick={leave}>Close</button></div></div>}
 
       <header className="top"><button className="icon-button" aria-label="Close player" onClick={leave}><Icon name="left" size={24} /></button><div><b>{displayTitle(item)}</b><span>{item.type === "episode" ? subtitle(item) : item.year}</span></div></header>
-      {stats && v && <Stats video={v} method={plan.method} source={mediaSummary(media)} container={part.container} />}
+      {stats && v && <Stats video={v} method={plan.method} source={mediaSummary(media)} container={part.container} audio={localAudio} />}
       {ending ? <UpNext item={next} auto={prefs.autoplay && !paused} play={playNext} cancel={() => setStay(true)} />
         : marker?.type === "intro" ? <SkipIntro elapsed={(ms - marker.startTimeOffset) / (marker.endTimeOffset - marker.startTimeOffset)} end={marker.endTimeOffset / 1000} seek={seek} />
         : marker?.type === "credits" && <button className="button primary skip" onClick={() => (marker.final && next ? playNext() : seek(marker.endTimeOffset / 1000))}>Skip credits</button>}
@@ -298,9 +311,9 @@ function UpNext({ item, auto, play, cancel }: { item: Item; auto: boolean; play:
   );
 }
 
-function Stats({ video, method, source, container }: { video: HTMLVideoElement; method: Method; source: string; container?: string }) {
+function Stats({ video, method, source, container, audio }: { video: HTMLVideoElement; method: Method; source: string; container?: string; audio: string }) {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
   const frames = video.getVideoPlaybackQuality?.(), end = video.buffered.length ? video.buffered.end(video.buffered.length - 1) : 0;
-  return <dl className="stats">{[["Method", methodName[method]], ["File", `${source} · ${container?.toUpperCase() ?? ""}`], ["Showing", `${video.videoWidth} × ${video.videoHeight}`], ["Dropped frames", `${frames?.droppedVideoFrames ?? 0} of ${frames?.totalVideoFrames ?? 0}`], ["Buffered ahead", `${Math.max(0, end - video.currentTime).toFixed(0)} s`]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
+  return <dl className="stats">{[["Method", methodName[method]], ...(audio ? [["Audio",audio]] : []), ["File", `${source} · ${container?.toUpperCase() ?? ""}`], ["Showing", `${video.videoWidth} × ${video.videoHeight}`], ["Dropped frames", `${frames?.droppedVideoFrames ?? 0} of ${frames?.totalVideoFrames ?? 0}`], ["Buffered ahead", `${Math.max(0, end - video.currentTime).toFixed(0)} s`]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
 }

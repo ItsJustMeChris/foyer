@@ -70,7 +70,7 @@ Or in Docker, from this folder: `docker build -f web/Dockerfile -t foyer . && do
 
 The browser talks to Plex directly. Foyer's server serves the web app, handles Kino device sessions, fetches public lists and proxies Live TV sources and playback. Both proxies refuse private network addresses unless Foyer starts with `FOYER_ALLOW_LAN=1`. Trakt, TMDB and Radarr keys stay in the browser and go straight to those services.
 
-Browsers can't play every format. When yours can't, Plex repackages or converts the file.
+At **Original** quality the web player first tries native playback. For MKV or incompatible audio it can read the original file in ranges, copy the video into fragmented MP4, and convert only the selected audio track locally. **Playback details** (press **I**) shows the active path. See [browser playback](docs/browser-playback.md) for codec support, fallback behaviour and test fixtures.
 
 | Variable | Default | |
 |---|---|---|
