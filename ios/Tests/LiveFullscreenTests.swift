@@ -36,6 +36,36 @@ import UIKit
         XCTAssertTrue(app.buttons["IPTV source"].firstMatch.waitForExistence(timeout: 6))
     }
 
+    func testLandscapeAutomaticallyFillsScreen() throws {
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("This test uses the simulator's local IPTV provider.")
+        #endif
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments = ["--live-demo", "--live-play", "-AppleLanguages", "(en)"]
+        app.launch()
+        let close = app.buttons["Close player"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 20))
+        sleep(2)
+        try checkPicture(y: 0.24)
+        for orientation in [UIDeviceOrientation.landscapeLeft, .landscapeRight] {
+            XCUIDevice.shared.orientation = orientation
+            XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+            XCTAssertGreaterThan(app.frame.width, app.frame.height)
+            sleep(3)
+            try checkPicture(y: 0.5)
+            try checkPicture(y: 0.81)
+            XCUIDevice.shared.orientation = .portrait
+            XCTAssertTrue(close.waitForExistence(timeout: 6))
+            sleep(1)
+            try checkPicture(y: 0.24)
+        }
+        close.tap()
+        XCTAssertTrue(app.buttons["IPTV source"].firstMatch.waitForExistence(timeout: 6))
+    }
+
     private func checkPicture(y: Double) throws {
         let image = XCUIScreen.main.screenshot()
         let evidence = XCTAttachment(screenshot: image)
