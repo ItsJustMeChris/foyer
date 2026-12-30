@@ -88,6 +88,8 @@ const SLOW = Number(process.env.SLOW ?? 0);
 let hubs = process.env.HUBS ?? "";
 /** CLIPS=/folder and /demo/clip?wide.mkv,3840,2160 play one of your own test files in place of every film. */
 const CLIPS = process.env.CLIPS;
+const denyConversion = process.env.DEMO_NO_TRANSCODE === "1";
+const playbackCounts = { partReads: 0, decisions: 0, transcodes: 0 };
 let clip;
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*", "Access-Control-Expose-Headers": "*" };
 const cache = new Map();
@@ -105,6 +107,16 @@ createServer(async (req, res) => {
     if (req.method === "OPTIONS") { res.writeHead(200, cors); return res.end(); }
     if (p === "/identity") return box({ machineIdentifier: "foyer-demo", version: "1.43.0" });
     if ((q.get("X-Plex-Token") ?? req.headers["x-plex-token"]) !== "demo" && !p.startsWith("/hls/")) return send({}, 401);
+    if (p === "/demo/playback-stats") return send(playbackCounts);
+    if (req.method === "GET" && /^\/library\/parts\/\d+\/\d+\//.test(p)) playbackCounts.partReads++;
+    if (p === "/video/:/transcode/universal/decision") {
+      playbackCounts.decisions++;
+      if (denyConversion) return box({generalDecisionCode: 4005, generalDecisionText: "Video conversion is disabled on this demo server."});
+    }
+    if (p === "/video/:/transcode/universal/start.m3u8") {
+      playbackCounts.transcodes++;
+      if (denyConversion) return send({},503);
+    }
     if (p === "/demo/clip" && CLIPS) { const [name, width, height] = url.search.slice(1).split(","); clip = /^[\w-]+\.\w+$/.test(name) ? { name, width: Number(width), height: Number(height) } : undefined; return box({}); }
     if (p === "/demo/hubs") { hubs = url.search.slice(1); return box({}); }
     let m;

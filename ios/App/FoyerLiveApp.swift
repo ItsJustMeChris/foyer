@@ -16,7 +16,20 @@ struct FoyerLiveApp: App {
                 .environment(navigation)
                 .preferredColorScheme(.dark)
                 .tint(.ivory)
-                .task { await library.launch() }
+                .task {
+                    await library.launch()
+                    #if DEBUG
+                    // A fixed local demo item lets the player run against a Plex
+                    // fixture with its transcoder disabled, even as Home rotates.
+                    let args = ProcessInfo.processInfo.arguments
+                    if args.contains("--demo"), let i = args.firstIndex(of: "--demo-play"),
+                       args.indices.contains(i+1), let key = Int(args[i+1]),
+                       let server = library.server, server.id == "foyer-demo",
+                       let item = try? await server.item(String(key)) {
+                        navigation.play(item, restart: true)
+                    }
+                    #endif
+                }
                 .task { await tv.restore() }
         }
     }

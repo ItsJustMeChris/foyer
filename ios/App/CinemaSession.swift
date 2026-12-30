@@ -2,8 +2,8 @@
 import FoyerKit
 import Observation
 
-/// A fullscreen presentation has one live AVPlayer and at most one open Plex
-/// conversion. Changing a track or quality preserves the current viewing offset.
+/// One active renderer. Original never asks Plex to change the file. Native
+/// playback can fall back to local mpv at the same position, never to a bitrate cap.
 @MainActor @Observable
 final class CinemaSession {
     let player = AVPlayer()
@@ -31,8 +31,15 @@ final class CinemaSession {
     private var partOffset = 0.0
     private var queue: [MediaItem] = []
     private var speed: Float = 1
-    private var fallback = false
-    private var forceHLS = false
+    private(set) var local: LocalVideo?
+    private(set) var localTracks: [LocalVideo.Track] = []
+    private(set) var preferMPV = UserDefaults.standard.bool(forKey: "preferMPV")
+    private var localFallback = false
+    private var forcedTrack: (MediaStream.Kind, Int?)?
+    private var localInfo = ""
+    var decoderInfo: String { localInfo }
+    @ObservationIgnored private var startup: Task<Void, Never>?
+    @ObservationIgnored private var lastInfoUpdate = Date.distantPast
     private var opened = false
     private var generation = UUID()
     private var server: (any MediaProvider)?
@@ -138,7 +145,7 @@ final class CinemaSession {
         }
         audioID = (audio.first(where: \.selected) ?? audio.first)?.id
         subtitleID = subtitles.first(where: \.selected)?.id
-        forceHLS = subtitleID != nil
+        forcedTrack = nil
         introTask?.cancel()
         intros = []
         if let server, server.id != "foyer-demo", !file.item.hasIntro, UserDefaults.standard.object(forKey: "useIntroDB") as? Bool ?? true {
@@ -153,22 +160,23 @@ final class CinemaSession {
 
     private func open(id: UUID) async throws {
         guard let file = copy, let server else { throw FoyerError.playback("The video could not be opened.") }
-        let format = (part?.container ?? file.media.container ?? "").lowercased()
-        let direct = ["mp4", "m4v", "mov", "m3u8"].contains(format)
-        let converted = fallback || !direct || forceHLS || quality != .original
-        let src: PlaybackSource
-        if let plex = server as? PlexServer, converted {
-            let target = fallback && quality == .original ? PlaybackQuality.p1080High : quality
-            src = try await plex.streamingSource(for: file.item, media: file.version, part: activePart, quality: target)
-        } else {
-            src = try await server.playbackSource(for: file.item, media: file.version, part: activePart, quality: quality)
-        }
+        guard let part else { throw FoyerError.playback("This version has no playable part.") }
+        let path = PhonePlaybackPath.choose(media: file.media, part: part, quality: quality,
+                                            hasExternalSubtitle: part.streams(.subtitle).contains { $0.key != nil })
+        // Plex's .original method returns its authenticated library part URL.
+        // Its HLS endpoint is only for an explicit bandwidth limit.
+        let src = try await server.playbackSource(for: file.item, media: file.version,
+                                                  part: activePart, quality: quality)
         guard id == generation, !Task.isCancelled else {
             if src.method == .transcode { await server.personal?.stopTranscode(session: src.sessionID) }
             return
         }
         source = src
-        playbackPath = src.method == .directPlay ? "Direct play" : fallback ? "Plex HLS · 1080p limit" : "Plex HLS · " + quality.label
+        if src.method == .directPlay && (preferMPV || localFallback || path == .local) {
+            openLocal(src, id: id)
+            return
+        }
+        playbackPath = src.method == .directPlay ? "Direct play · AVPlayer" : "Plex HLS · " + quality.label
         let video = AVPlayerItem(url: src.url)
         player.replaceCurrentItem(with: video)
         // Await readiness before applying a resume seek. Seeking a pending HLS
@@ -198,14 +206,92 @@ final class CinemaSession {
         }
     }
 
+    private func openLocal(_ src: PlaybackSource, id: UUID) {
+        playbackPath = "Direct play · mpv"
+        let engine = LocalVideo { [weak self] event in
+            guard let self, self.generation == id else { return }
+            self.receive(event)
+        }
+        local = engine
+        let video = part?.streams(.video).first
+        let hdr = video?.isHDR == true || video?.doviProfile != nil || copy?.quality.range == .hdr || copy?.quality.range == .dolbyVision
+        engine.load(url: src.url, start: max(0, position - partOffset), paused: paused, hdr: hdr)
+        startup = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(55)) } catch { return }
+            guard let self, self.generation == id, !self.ready else { return }
+            self.localFailure("The original stream took too long to start. Check the connection or choose a different version.")
+        }
+    }
+
+    private func receive(_ event: LocalVideo.Event) {
+        guard let engine = local else { return }
+        switch event {
+        case .loaded:
+            startup?.cancel()
+            ready = true
+            waiting = false
+            engine.speed(Double(speed))
+            configureLocalTracks(engine)
+            localInfo = engine.info
+        case .position(let time):
+            if time.isFinite && time >= 0 && ready { position = partOffset + time }
+        case .duration(let length):
+            if length.isFinite, length > 0, copy?.media.parts.count == 1 { duration = length }
+        case .paused(let value): paused = value
+        case .buffering(let value): if ready { waiting = value }
+        case .tracks(let streams): localTracks = streams
+        case .ended:
+            guard ready, !finished else { return }
+            completePart(autoplay: UserDefaults.standard.object(forKey: "autoPlayNext") as? Bool ?? true)
+        case .failed:
+            localFailure("Couldn’t play the original file on this iPhone. Try another version or choose a lower Plex quality.")
+        }
+    }
+
+    private func localFailure(_ text: String) {
+        retire()
+        message = text
+        waiting = false
+    }
+
+    /// Plex stream IDs are server-specific. Map metadata to the embedded tracks
+    /// by order for initial preferences. The menus then use mpv's actual IDs.
+    private func configureLocalTracks(_ engine: LocalVideo) {
+        let audioChoice = forcedTrack?.0 == .audio ? forcedTrack?.1 : audioID
+        if let index = audio.firstIndex(where: { $0.id == audioChoice }) {
+            engine.select("audio", id: index + 1)
+        }
+        let selected = forcedTrack?.0 == .subtitle ? forcedTrack?.1 : subtitleID
+        let internalSubs = subtitles.filter { $0.key == nil }
+        let chosen = internalSubs.firstIndex { $0.id == selected }
+        engine.select("sub", id: chosen.map { $0 + 1 })
+        for sub in source?.externalSubtitles ?? [] {
+            engine.addSubtitle(sub.url, title: sub.title, select: sub.streamID == selected)
+        }
+    }
+
+    func chooseLocal(_ kind: String, id: Int?) {
+        local?.select(kind, id: id)
+    }
+
+    func choosePlayer(_ value: Bool) {
+        guard preferMPV != value else { return }
+        preferMPV = value
+        UserDefaults.standard.set(value, forKey: "preferMPV")
+        if quality == .original { reload() }
+    }
+
+    func background() {
+        if let local { paused = true; local.pause(true); sendProgress() }
+    }
+
     private func handle(_ error: Error, id: UUID) {
         guard generation == id, !Task.isCancelled else { return }
-        if canTranscode && quality == .original && !fallback && copy != nil {
-            reload(convert: true)
+        if quality == .original && source?.method == .directPlay && local == nil && !localFallback {
+            reload(useLocal: true)
         } else {
+            retire()
             waiting = false
-            ready = false
-            player.pause()
             if let failure = error as? FoyerError, case .playback(let hint) = failure,
                !hint.contains("://"), !hint.contains("Token") { message = hint }
             else { message = "Couldn’t play this version. Try another one or check your connection." }
@@ -217,10 +303,10 @@ final class CinemaSession {
         else if let item { begin(item, restart: false) }
     }
 
-    private func reload(convert: Bool = false, audio: Int? = nil, subtitle: Int? = nil) {
+    private func reload(useLocal: Bool = false, audio: Int? = nil, subtitle: Int? = nil) {
         retire()
         let id = generation
-        fallback = convert
+        localFallback = useLocal
         loadTask = Task {
             do {
                 if let part, let personal = server?.personal, audio != nil || subtitle != nil {
@@ -228,7 +314,6 @@ final class CinemaSession {
                     guard id == generation, !Task.isCancelled else { return }
                     if let audio { audioID = audio }
                     if let subtitle { subtitleID = subtitle == 0 ? nil : subtitle }
-                    forceHLS = true
                 }
                 try await open(id: id)
             } catch { handle(error, id: id) }
@@ -249,7 +334,10 @@ final class CinemaSession {
     }
 
     func chooseTrack(_ stream: MediaStream?, kind: MediaStream.Kind) {
-        if kind == .audio { reload(audio: stream?.id) }
+        if quality == .original {
+            forcedTrack = (kind, stream?.id)
+            reload(useLocal: true)
+        } else if kind == .audio { reload(audio: stream?.id) }
         else { reload(subtitle: stream?.id ?? 0) }
     }
 
@@ -265,13 +353,15 @@ final class CinemaSession {
 
     func chooseSpeed(_ rate: Float) {
         speed = rate
-        if ready && !paused { player.rate = rate }
+        if let local { local.speed(Double(rate)) }
+        else if ready && !paused { player.rate = rate }
     }
 
     func toggle() {
         if finished { seek(0); paused = true }
         guard ready else { return }
-        if paused { player.playImmediately(atRate: speed) } else { player.pause() }
+        if let local { local.pause(!paused) }
+        else if paused { player.playImmediately(atRate: speed) } else { player.pause() }
         paused.toggle()
         sendProgress()
     }
@@ -288,11 +378,19 @@ final class CinemaSession {
             }
         }
         position = target
+        if let local { local.seek(max(0, target - partOffset)); return }
         player.seek(to: CMTime(seconds: max(0, target - partOffset), preferredTimescale: 600),
                     toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     func update() {
+        if let local, ready {
+            if Date.now.timeIntervalSince(lastInfoUpdate) > 2 {
+                lastInfoUpdate = .now
+                localInfo = local.info
+            }
+            return
+        }
         guard ready, let video = player.currentItem, !finished else { return }
         if video.status == .failed || player.status == .failed { didFail(video); return }
         let t = player.currentTime().seconds
@@ -310,6 +408,10 @@ final class CinemaSession {
 
     func reachedEnd(_ video: AVPlayerItem, autoplay: Bool) {
         guard ready, player.currentItem === video else { return }
+        completePart(autoplay: autoplay)
+    }
+
+    private func completePart(autoplay: Bool) {
         if let copy, activePart + 1 < copy.media.parts.count {
             partOffset += Double(part?.duration ?? 0) / 1000
             position = partOffset
@@ -354,6 +456,11 @@ final class CinemaSession {
         if let source, source.method == .transcode, let personal = server?.personal {
             Task { await personal.stopTranscode(session: source.sessionID) }
         }
+        startup?.cancel()
+        local?.stop()
+        local = nil
+        localTracks = []
+        localInfo = ""
         player.pause()
         player.replaceCurrentItem(with: nil)
         playbackPath = ""
@@ -361,7 +468,7 @@ final class CinemaSession {
         nativeAudio = nil
         nativeSubtitles = nil
         message = nil
-        fallback = false
+        localFallback = false
         ready = false
         waiting = true
         finished = false

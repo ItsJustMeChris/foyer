@@ -6,6 +6,7 @@ struct CinemaPlayer: View {
     let request: CinemaRequest
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @AppStorage("autoPlayNext") private var autoNext = true
     @State private var session = CinemaSession()
@@ -22,7 +23,15 @@ struct CinemaPlayer: View {
         GeometryReader { size in
             ZStack {
                 Color.black.ignoresSafeArea()
-                CinemaSurface(player: session.player, pip: pip, fill: fill)
+                Group {
+                    if let local = session.local {
+                        LocalVideoSurface(engine: local)
+                            .id(ObjectIdentifier(local))
+                            .onChange(of: fill, initial: true) { _, new in local.fill(new) }
+                    } else {
+                        CinemaSurface(player: session.player, pip: pip, fill: fill)
+                    }
+                }
                     .ignoresSafeArea().contentShape(.rect)
                     .onTapGesture(count: 2) { fill.toggle(); wake() }
                     .onTapGesture { if showing { visible = false } else { wake() } }
@@ -80,6 +89,7 @@ struct CinemaPlayer: View {
         .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.failedToPlayToEndTimeNotification)) { note in
             if let item = note.object as? AVPlayerItem { session.didFail(item) }
         }
+        .onChange(of: phase) { _, new in if new == .background { session.background() } }
         .onDisappear {
             hideTask?.cancel()
             pip.controller?.stopPictureInPicture()
@@ -95,14 +105,16 @@ struct CinemaPlayer: View {
                 Text(media.displayTitle).font(.headline).lineLimit(1)
                 if media.kind == .episode { Text(media.displaySubtitle).font(.caption).lineLimit(1).foregroundStyle(.secondary) }
             }.frame(maxWidth: .infinity, alignment: .leading)
-            if AVPictureInPictureController.isPictureInPictureSupported() {
+            if session.local == nil && AVPictureInPictureController.isPictureInPictureSupported() {
                 icon("pip.enter", "Picture in Picture") {
                     guard let controller = pip.controller else { return }
                     if controller.isPictureInPictureActive { controller.stopPictureInPicture() }
                     else if controller.isPictureInPicturePossible { controller.startPictureInPicture() }
                 }.disabled(!session.ready)
             }
-            CinemaAirPlay().frame(width: 38, height: 44).accessibilityLabel("AirPlay")
+            if session.local == nil {
+                CinemaAirPlay().frame(width: 38, height: 44).accessibilityLabel("AirPlay")
+            }
             icon("ellipsis.circle", "Playback settings") { options = true }
         }.padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 35)
             .background(LinearGradient(colors: [.black.opacity(0.82), .clear], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
@@ -200,9 +212,12 @@ private struct CinemaOptions: View {
                     if session.canTranscode {
                         Picker("Quality limit", selection: Binding(get: {session.quality}, set: { session.chooseQuality($0); dismiss() })) {
                             ForEach(PlaybackQuality.allCases) { quality in
-                                Text(quality == .original ? "Automatic" : quality.label).tag(quality)
+                                Text(quality == .original ? "Original · Direct" : quality.label).tag(quality)
                             }
                         }.pickerStyle(.menu)
+                    }
+                    if session.quality == .original {
+                        Toggle("Always use mpv", isOn: Binding(get: { session.preferMPV }, set: { session.choosePlayer($0); dismiss() }))
                     }
                     Picker("Speed", selection: Binding(get: {session.rate}, set: session.chooseSpeed)) {
                         ForEach([0.5, 0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { rate in
@@ -211,7 +226,11 @@ private struct CinemaOptions: View {
                     }
                     Toggle("Fill screen", isOn: $fill)
                 } footer: {
-                    if !session.playbackPath.isEmpty { Text(session.playbackPath) }
+                    if !session.playbackPath.isEmpty {
+                        Text(session.playbackPath).fontWeight(.semibold)
+                    }
+                    if let copy = session.copy { Text("Source · " + copy.media.sourceVideoLabel) }
+                    if !session.decoderInfo.isEmpty { Text(session.decoderInfo) }
                 }
                 tracks
                 if session.versions.count > 1 {
@@ -254,12 +273,35 @@ private struct CinemaOptions: View {
     }
 
     @ViewBuilder private var tracks: some View {
-        if session.canTranscode && !session.audio.isEmpty {
-            trackChoices(title: "Audio", kind: .audio, options: session.audio, selected: session.audioID)
-        } else if let audio = session.nativeAudio { nativeChoices(title: "Audio", group: audio) }
-        if session.canTranscode && !session.subtitles.isEmpty {
-            trackChoices(title: "Subtitles", kind: .subtitle, options: session.subtitles, selected: session.subtitleID)
-        } else if let subtitles = session.nativeSubtitles { nativeChoices(title: "Subtitles", group: subtitles) }
+        if session.local != nil {
+            localChoices("Audio", kind: "audio")
+            localChoices("Subtitles", kind: "sub")
+        } else {
+            if session.quality == .original, let audio = session.nativeAudio {
+                nativeChoices(title: "Audio", group: audio)
+            } else if session.canTranscode && !session.audio.isEmpty {
+                trackChoices(title: "Audio", kind: .audio, options: session.audio, selected: session.audioID)
+            } else if let audio = session.nativeAudio { nativeChoices(title: "Audio", group: audio) }
+            if session.quality == .original, let subs = session.nativeSubtitles {
+                nativeChoices(title: "Subtitles", group: subs)
+            } else if session.canTranscode && !session.subtitles.isEmpty {
+                trackChoices(title: "Subtitles", kind: .subtitle, options: session.subtitles, selected: session.subtitleID)
+            } else if let subtitles = session.nativeSubtitles { nativeChoices(title: "Subtitles", group: subtitles) }
+        }
+    }
+
+    @ViewBuilder private func localChoices(_ title: String, kind: String) -> some View {
+        let choices = session.localTracks.filter { $0.kind == kind }
+        if !choices.isEmpty {
+            Section(title) {
+                if kind == "sub" {
+                    choice("Off", !choices.contains(where: \.selected)) { session.chooseLocal(kind, id: nil) }
+                }
+                ForEach(choices) { track in
+                    choice(track.label, track.selected) { session.chooseLocal(kind, id: track.id) }
+                }
+            }
+        }
     }
 
     private func trackChoices(title: String, kind: MediaStream.Kind, options: [MediaStream], selected: Int?) -> some View {

@@ -14,8 +14,8 @@ extension KeyedDecodingContainer {
 
     func int(_ key: Key) -> Int? {
         if let v = try? decodeIfPresent(Int.self, forKey: key) { return v }
-        if let v = try? decodeIfPresent(Double.self, forKey: key) { return Int(v) }
-        if let v = try? decodeIfPresent(String.self, forKey: key) { return Int(v) ?? Double(v).map { Int($0) } }
+        if let v = try? decodeIfPresent(Double.self, forKey: key) { return Int(exactly: v.rounded(.towardZero)) }
+        if let v = try? decodeIfPresent(String.self, forKey: key) { return Int(v) ?? Double(v).flatMap { Int(exactly: $0.rounded(.towardZero)) } }
         return nil
     }
 
@@ -25,11 +25,21 @@ extension KeyedDecodingContainer {
         return nil
     }
 
-    func bool(_ key: Key) -> Bool {
+    func bool(_ key: Key) -> Bool { flag(key) ?? false }
+
+    /// An absent stream property is unknown. In particular, older indexes
+    /// did not preserve Dolby Vision layer information.
+    func flag(_ key: Key) -> Bool? {
         if let v = try? decodeIfPresent(Bool.self, forKey: key) { return v }
         if let v = try? decodeIfPresent(Int.self, forKey: key) { return v != 0 }
-        if let v = try? decodeIfPresent(String.self, forKey: key) { return v == "1" || v == "true" }
-        return false
+        if let v = try? decodeIfPresent(String.self, forKey: key) {
+            switch v.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "1", "true", "yes": return true
+            case "0", "false", "no": return false
+            default: break
+            }
+        }
+        return nil
     }
 
     /// Arrays drop elements that fail to decode instead of failing the whole response.
@@ -126,8 +136,17 @@ public struct MediaStream: Codable, Hashable, Sendable, Identifiable {
     public var height: Int?
     public var bitrate: Int?
     public var frameRate: Double?
+    public var profile: String?
+    public var bitDepth: Int?
+    public var chromaSubsampling: String?
+    public var colorPrimaries: String?
+    public var colorSpace: String?
     public var colorTrc: String?
     public var doviPresent: Bool
+    public var doviProfile: Int?
+    public var doviBLPresent: Bool?
+    public var doviELPresent: Bool?
+    public var doviRPUPresent: Bool?
     public var selected: Bool
     public var forced: Bool
 
@@ -141,7 +160,10 @@ public struct MediaStream: Codable, Hashable, Sendable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, index, codec, key, language, languageTag, title, displayTitle, extendedDisplayTitle
         case channels, width, height, bitrate, frameRate, colorTrc, selected, forced
+        case profile, bitDepth, chromaSubsampling, colorPrimaries, colorSpace
         case kind = "streamType", doviPresent = "DOVIPresent"
+        case doviProfile = "DOVIProfile", doviBLPresent = "DOVIBLPresent"
+        case doviELPresent = "DOVIELPresent", doviRPUPresent = "DOVIRPUPresent"
     }
 
     public init(from decoder: Decoder) throws {
@@ -161,13 +183,31 @@ public struct MediaStream: Codable, Hashable, Sendable, Identifiable {
         height = c.int(.height)
         bitrate = c.int(.bitrate)
         frameRate = c.double(.frameRate)
+        profile = c.string(.profile)
+        bitDepth = c.int(.bitDepth)
+        chromaSubsampling = c.string(.chromaSubsampling)
+        colorPrimaries = c.string(.colorPrimaries)
+        colorSpace = c.string(.colorSpace)
         colorTrc = c.string(.colorTrc)
-        doviPresent = c.bool(.doviPresent)
+        doviProfile = c.int(.doviProfile).flatMap { $0 > 0 ? $0 : nil }
+        doviBLPresent = c.flag(.doviBLPresent)
+        doviELPresent = c.flag(.doviELPresent)
+        doviRPUPresent = c.flag(.doviRPUPresent)
+        doviPresent = c.bool(.doviPresent) || doviProfile != nil || doviRPUPresent == true || doviELPresent == true
         selected = c.bool(.selected)
         forced = c.bool(.forced)
     }
 
-    public var isHDR: Bool { doviPresent || colorTrc == "smpte2084" || colorTrc == "arib-std-b67" }
+    public var isHDR: Bool { doviPresent || hdrTransferLabel != nil }
+
+    var hdrTransferLabel: String? {
+        switch colorTrc?.lowercased() {
+        case "smpte2084", "smpte-st-2084", "pq", "16": "HDR10"
+        case "arib-std-b67", "hlg", "18": "HLG"
+        default: nil
+        }
+    }
+
     /// Bitmap subtitles can't be restyled or sent as text.
     public var isImageSubtitle: Bool {
         guard kind == .subtitle, let codec else { return false }

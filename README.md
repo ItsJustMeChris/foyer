@@ -45,9 +45,11 @@ Select Home to connect Plex or Kino.watch. Choose Live TV to watch an existing I
 - Home combines featured titles, Continue Watching, Channels and library shelves. The account button opens Settings, including profile and server selection, copy preferences, playback quality and list connections.
 - Library includes section browsing, sorting and filters, collections, playlists and a Plex watchlist when available. Search finds films, series and matching stations.
 - On a title, choose a version or season. Playback supports resume, chapters, audio and subtitle options, skip markers, playback speed, next episode, AirPlay and picture in picture on supported devices.
-- The iPhone uses AVPlayer. Plex can repackage or convert incompatible media to HLS. Kino and Live TV need a stream the phone can decode. The Mac mpv player and its desktop-specific settings remain on Mac.
+- With **Plex quality → Original**, the iPhone reads the file directly. It uses the same [MPVKit](https://github.com/mpvkit/MPVKit) dependency as Mac for MKV, complex audio, image subtitles and Dolby Vision profile 7. Compatible files use AVPlayer, with a local mpv fallback. To force mpv for every original, enable **Always use mpv for originals**. A bitrate limit, even 4K at 40 Mbps, requests Plex conversion. Playback settings identify the renderer and the source format separately.
+- AirPlay video and picture in picture use the AVPlayer path. Live TV uses AVKit with a single playback session across fullscreen transitions. The local mpv path decodes audio on the device. Dolby Vision metadata describes the source and does not certify the display mode, profile 7 enhancement-layer playback or audio passthrough.
+- The signed iPhone app includes the Mozilla root bundle used for mpv HTTPS verification. Update `ios/App/VideoRoots.pem` and its accompanying source, checksum and licence notice together when refreshing the bundle.
 
-Build with XcodeGen and Xcode for iOS 26 or later. Follow the [iPhone build steps](docs/live-tv.md#build-the-iphone-app). For simulator UI tests start both local demo servers, then run the FoyerLive scheme’s tests. Debug builds support `--demo` for the local film library and `--live-demo` for the local station catalogue. No accounts are needed for those tests.
+Build with XcodeGen and Xcode for iOS 26 or later. Follow the [iPhone build steps](docs/live-tv.md#build-the-iphone-app). For simulator UI tests start both local demo servers, then run the FoyerLive scheme’s tests. Debug builds support `--demo` for the local film library and `--live-demo` for the local station catalogue. No accounts are needed for those tests. Run the demo film server with `DEMO_NO_TRANSCODE=1 node demo/server.mjs` from the repository root to check playback when Plex has no conversion capacity. The direct playback test checks that neither a conversion decision nor a transcode was requested.
 
 ## Mac app
 
@@ -83,7 +85,7 @@ Every built-in channel has its own opening, drawn by Foyer. The streaming servic
 ## Layout
 
     mac/      Mac app (App/) and its library (FoyerKit/)
-    ios/      Native iPhone app with the shared FoyerKit package and AVPlayer
+    ios/      Native iPhone app with FoyerKit, AVPlayer and MPVKit
     web/      Web app (src/) and the small server that hosts it (server/)
     shared/   Channel presets, and test cases both apps are checked against
     demo/     Local Plex and IPTV test servers with synthetic data

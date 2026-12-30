@@ -233,6 +233,7 @@ struct PhoneAccount: View {
     @Environment(AppModel.self) private var app
     @Environment(PhoneRouter.self) private var router
     @AppStorage("quality") private var quality = PlaybackQuality.original.rawValue
+    @AppStorage("preferMPV") private var preferMPV = false
     @AppStorage("useIntroDB") private var intro = true
     @AppStorage("autoPlayNext") private var autoplay = true
     @AppStorage("channelIntros") private var openings = true
@@ -286,6 +287,9 @@ struct PhoneAccount: View {
                         ForEach(PlaybackQuality.allCases) { Text($0.label).tag($0.rawValue) }
                     }
                 }
+                Toggle("Always use mpv for originals", isOn: $preferMPV)
+                Text("Original quality plays directly. Foyer uses mpv for MKV and unsupported tracks. AVPlayer supports AirPlay and Picture in Picture for compatible files. A bitrate limit asks Plex to convert.")
+                    .font(.footnote).foregroundStyle(.secondary)
                 Toggle("Play next episode", isOn: $autoplay)
                 Toggle("Find missing intros", isOn: $intro)
                 Text("When a Skip Intro marker is missing, Foyer can send the title ID, runtime and episode numbers to TheIntroDB to search for one.")
