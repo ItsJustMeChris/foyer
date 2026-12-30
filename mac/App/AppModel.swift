@@ -4,7 +4,7 @@ import Observation
 import SwiftUI
 
 enum Route: Hashable {
-    case home, search, watchlist, playlists
+    case home, search, watchlist, playlists, live
     case library(LibrarySection)
     case channel(String)
 }
@@ -20,6 +20,7 @@ enum Destination: Hashable {
 final class AppModel {
     enum Phase: Equatable { case launching, signedOut, waitingForBrowser(URL), kinoApproval(String, URL), choosingUser, connecting, ready, failed(String) }
 
+    let liveTV = LiveTVStore()
     var phase = Phase.launching
     var identity: ClientIdentity
     var user: PlexUser?
@@ -109,6 +110,13 @@ final class AppModel {
     func launch() async {
         guard phase == .launching else { return }
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("--live-demo") {
+            if ProcessInfo.processInfo.environment["FOYER_TOUR"] != nil { liveTV.player.volume = 0 }
+            route = .live
+            phase = .signedOut
+            await Snapshot.tour(self)
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("--demo") { return await openDemo() }
         #endif
         if defaults.string(forKey: "activeProvider") == ProviderKind.kino.id,
@@ -253,6 +261,7 @@ final class AppModel {
     }
 
     func signOut() {
+        liveTV.player.stop()
         if PlayerModel.shared.item != nil { PlayerModel.shared.stop() }
         defaults.removeObject(forKey: "activeProvider")
         kinoSession = UUID(); kinoClient = nil
@@ -291,6 +300,14 @@ final class AppModel {
         case "item": Task { if let item = try? await server?.item(parts[1]) { path = [.item(item)] } }
         case "play": Task { if let item = try? await server?.item(parts[1]) { PlayerModel.shared.play(item, on: server!, app: self) } }
         case "home": route = .home
+        case "live": route = .live
+        case "live-guide": liveTV.tab = .guide
+        case "live-search": liveTV.query = parts.dropFirst().first ?? ""
+        case "play-live":
+            if let index = liveTV.matches.first, let catalogue = liveTV.catalogue {
+                liveTV.play(catalogue.stations[index])
+                NotificationCenter.default.post(name: .openLivePlayerDemo, object: nil)
+            }
         case "clip":
             // Expects a file at tmp/clip.mp4 in the app's container.
             if var channel = channels.first(where: { $0.id == parts[1] }) {

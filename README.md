@@ -1,6 +1,14 @@
 # Foyer
 
-Foyer is a film and series player for Mac and the web. Sign in with Plex or [configure Kino.watch](#kinowatch). Sign out to choose another provider. Emby and Jellyfin are placeholders.
+Foyer plays films, series and live TV on Mac and the web. For films and series, sign in with Plex or [configure Kino.watch](#kinowatch). Emby and Jellyfin are placeholders. [Live TV](#live-tv) works independently and also has a native iPhone app.
+
+## Live TV
+
+Choose **Live TV** on the sign-in screen or in the main navigation. On the web, you can open `/live` directly. Choose **Add IPTV source** and enter your Xtream Codes server URL, username and password, or an M3U playlist URL with an optional XMLTV guide URL. Only connect sources you trust and are authorised to use.
+
+**On now**, **Guide** and **Favourites** share search and group filters. Playback opens one station at a time. **Sources** manages the active connection. Live stations stay separate from the Channels built from your Plex library. The integration covers live streams. Provider VOD, recordings and catch-up archives are outside this release.
+
+See [Live TV setup and the 30,000-station test](docs/live-tv.md) for the iPhone build, credential storage, player support, limits and reproducible checks.
 
 ## Plex libraries
 
@@ -22,6 +30,14 @@ Kino supports paged film and series catalogues, home shelves, search, seasons, e
 
 The provider interfaces live in `mac/FoyerKit/Sources/FoyerKit/MediaProvider.swift` and `web/src/providers/provider.ts`. Both apps use `shared/fixtures/kino.json` for offline tests. The web device flow and permitted API operations are in `web/server/kino.mjs`. The Mac client connects to Kino directly.
 
+## Skip Intro
+
+Click **Skip Intro** or press Return during an opening sequence. The ring follows playback and the button comes back if you rewind. Skipping is manual. A title’s own intro markers take priority.
+
+On Mac and web, **Settings → Playback → Find missing intros with TheIntroDB** is on by default. When you play a film or episode without an intro marker, Foyer asks [TheIntroDB](https://theintrodb.org/docs) for timings using a TVDB, IMDb or TMDB ID, season and episode numbers when applicable, and the runtime when known. No API key is needed. Playback continues if timings are unavailable. You can disable the lookup and keep using Plex’s own markers.
+
+In the Mac player, **P** pins the window on top and **F** toggles full screen. Double-click the picture to toggle full screen. The pin returns when you exit. Minimize keeps the video playing. Use the arrow keys and Return in the player panels, and Escape to go back or dismiss them. In the web player, **P** opens picture in picture on supported browsers.
+
 ## Mac app
 
 Needs macOS 26, Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
@@ -39,7 +55,7 @@ Plays files with [mpv](https://github.com/mpvkit/MPVKit), so nearly everything p
 
 Or in Docker, from this folder: `docker build -f web/Dockerfile -t foyer . && docker run -p 8080:8080 foyer`
 
-The browser talks to Plex directly. Foyer's server serves the web app, handles Kino device sessions and fetches public lists for the browser. The list proxy refuses private network addresses unless it's started with `FOYER_ALLOW_LAN=1`. Trakt, TMDB and Radarr keys stay in the browser and go straight to those services.
+The browser talks to Plex directly. Foyer's server serves the web app, handles Kino device sessions, fetches public lists and proxies Live TV sources and playback. Both proxies refuse private network addresses unless Foyer starts with `FOYER_ALLOW_LAN=1`. Trakt, TMDB and Radarr keys stay in the browser and go straight to those services.
 
 Browsers can't play every format. When yours can't, Plex repackages or converts the file.
 
@@ -47,7 +63,7 @@ Browsers can't play every format. When yours can't, Plex repackages or converts 
 |---|---|---|
 | `PORT` | `8080` | |
 | `HOST` | `0.0.0.0` | Address to listen on |
-| `FOYER_ALLOW_LAN` | off | `1` lets lists come from private addresses |
+| `FOYER_ALLOW_LAN` | off | `1` lets lists and Live TV sources use private addresses |
 
 ## Channel openings
 
@@ -56,9 +72,10 @@ Every built-in channel has its own opening, drawn by Foyer. The streaming servic
 ## Layout
 
     mac/      Mac app (App/) and its library (FoyerKit/)
+    ios/      Native Live TV app for iPhone, sharing the Swift catalogue and guide
     web/      Web app (src/) and the small server that hosts it (server/)
     shared/   Channel presets, and test cases both apps are checked against
-    demo/     A pretend Plex server with made-up artwork, for working without a real one
+    demo/     Local Plex and IPTV test servers with synthetic data
 
 Tests: `cd mac/FoyerKit && swift test`, and `cd web && npm test`.
 

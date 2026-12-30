@@ -180,3 +180,11 @@ input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 0; bord
   .caption { font-size: 13px; }
   .notice { bottom: calc(var(--foot) + 4px); }
 }
+
+/* Reserve space for Live TV when a library has several long section names. */
+.bar nav { overflow-x: auto; scrollbar-width: none; }
+.bar .search { flex-shrink: 0; }
+@media (min-width: 721px) and (max-width: 1100px) {
+  .bar { gap: 16px; }
+  .bar nav { gap: 16px; }
+}

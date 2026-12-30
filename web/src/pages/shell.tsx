@@ -14,6 +14,13 @@ import { SignIn } from "./sign-in.tsx";
 export function Shell() {
   const { phase, server } = session.use(), { text } = notice.use(), path = useLocation().pathname;
   const id = useMatch("/channel/:id")?.params.id, channel = settings.use().channels.find((c) => c.id === id), playing = path.startsWith("/play/");
+  // Live TV has its own source and works even without a Plex or Kino account.
+  if (/^\/live\/?$/.test(path)) return <>
+    {phase === "ready" && server ? <TopBar /> : <header className="bar live-standalone"><Link className="brand" to="/">Foyer</Link><Link className="leave" to="/"><Icon name="left" size={17} />Sign in</Link></header>}
+    <Outlet />
+    {phase === "ready" && server && <><TabBar /><MenuHost /></>}
+    <div className="notice" role="status" data-on={!!text}>{text}</div>
+  </>;
   if (phase !== "ready" || !server) return <><div className="ambient" /><SignIn /></>;
   if (!server.personal && /^\/(channels?|watchlist|playlists?|person|more)(\/|$)/.test(path)) return <Navigate to="/" replace />;
   return (
@@ -49,6 +56,7 @@ const Avatar = () => { const { user } = session.use(), open = useAccountMenu(), 
 
 function TopBar() {
   const scrolled = useScrolled(), sections = useSections(), { server } = session.use();
+  const live = /^\/live\/?$/.test(useLocation().pathname);
   return (
     <header className="bar" data-solid={scrolled}>
       <Link to="/" className="brand" viewTransition>Foyer</Link>
@@ -57,8 +65,9 @@ function TopBar() {
         {sections.slice(0, 4).map((s) => <NavLink key={s.key} to={`/library/${s.key}`} viewTransition>{s.title}</NavLink>)}
         {sections.length > 4 && <NavLink to="/browse" viewTransition>More</NavLink>}
         {server?.personal && <NavLink to="/channels" viewTransition>Channels</NavLink>}
+        <NavLink to="/live" viewTransition>Live TV</NavLink>
       </nav>
-      <SearchBox /><Avatar />
+      {!live && <SearchBox />}<Avatar />
     </header>
   );
 }
@@ -94,6 +103,6 @@ function ChannelBar({ channel }: { channel: Channel }) {
 
 function TabBar() {
   const { server } = session.use();
-  const items: [string, string, IconName][] = [["/", "Home", "home"], ["/browse", "Library", "library"], ["/channels", "Channels", "channels"], ["/search", "Search", "search"], ["/settings", "Settings", "user"]];
+  const items: [string, string, IconName][] = [["/", "Home", "home"], ["/browse", "Library", "library"], ["/live", "Live TV", "antenna"], ["/channels", "Channels", "channels"], ["/search", "Search", "search"]];
   return <nav className="tabs" aria-label="Main">{items.filter(([to]) => server?.personal || to !== "/channels").map(([to, label, icon]) => <NavLink key={to} to={to} end={to === "/"}><Icon name={icon} size={22} /><span>{label}</span></NavLink>)}</nav>;
 }

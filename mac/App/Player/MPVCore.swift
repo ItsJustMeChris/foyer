@@ -130,7 +130,7 @@ nonisolated final class MPVCore: @unchecked Sendable {
         guard let mpv = mpv_create() else { return }
         handle = mpv
         #if DEBUG
-        mpv_request_log_messages(mpv, "warn")
+        if options["msg-level"] != "all=no" { mpv_request_log_messages(mpv, "warn") }
         #endif
         var wid = Int64(Int(bitPattern: Unmanaged.passUnretained(layer).toOpaque()))
         mpv_set_option(mpv, "wid", MPV_FORMAT_INT64, &wid)
@@ -163,11 +163,12 @@ nonisolated final class MPVCore: @unchecked Sendable {
     var isReady: Bool { handle != nil }
 
     /// Must be called before the last reference goes away.
-    func shutdown() {
-        guard let handle else { return }
+    func shutdown(then finished: (@Sendable () -> Void)? = nil) {
+        guard let handle else { finished?(); return }
         mpv_set_wakeup_callback(handle, nil, nil)
         // Retaining self until the queue is empty keeps in-flight event reads safe.
         queue.async { [self] in
+            defer { finished?() }
             guard let mpv = self.handle else { return }
             self.handle = nil
             mpv_terminate_destroy(mpv)

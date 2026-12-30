@@ -5,10 +5,16 @@ import { listHandler } from "./server/lists.mjs";
 
 // @ts-expect-error plain JS module shared with the production server
 import { kinoHandler } from "./server/kino.mjs";
+// @ts-expect-error plain JS module shared with the production server
+import { iptvHandler } from "./server/iptv.mjs";
 
 const lists: Plugin = {
   name: "foyer-lists",
-  configureServer(server) { server.middlewares.use("/api/kino", (req, res) => void kinoHandler(req, res)); server.middlewares.use("/api/list", (req, res) => void listHandler(req, res)); },
+  configureServer(server) {
+    server.middlewares.use("/api/iptv", (req, res) => void iptvHandler(req, res));
+    server.middlewares.use("/api/kino", (req, res) => void kinoHandler(req, res));
+    server.middlewares.use("/api/list", (req, res) => void listHandler(req, res));
+  },
 };
 
 export default defineConfig({

@@ -26,6 +26,15 @@ struct FoyerApp: App {
         .defaultLaunchBehavior(.suppressed)
         .commandsRemoved()
 
+        Window("Live TV", id: "live-player") {
+            LivePlayerWindow().environment(app)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1120, height: 630)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
+        .commandsRemoved()
+
         Settings { SettingsView().environment(app).preferredColorScheme(.dark) }
     }
 }

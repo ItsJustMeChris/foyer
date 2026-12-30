@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { useEffect, useRef, useState } from "react";
 import { kinoRequest } from "../providers/kino.ts";
 import { providers } from "../providers/provider.ts";
@@ -56,7 +57,7 @@ function Approve() {
   };
   return (
     <div className="panel">
-      <p>Your films and series, and nothing else.</p>
+      <p>Your films, series and live TV.</p>
       {state.code ? <>
         <strong className="device-code">{state.code}</strong>
         <p>Enter this code on Kino.watch to approve Foyer.</p>
@@ -66,6 +67,7 @@ function Approve() {
         <div className="actions wrap">
           <button className="button primary" disabled={!!state.busy} onClick={() => void start()}>{state.busy === "plex" ? "Connecting…" : state.url ? "Open Plex again" : "Sign in with Plex"}</button>
           <button className="button quiet" disabled={!!state.busy} onClick={() => void startKino()}>{state.busy === "kino" ? "Connecting…" : "Sign in with Kino.watch"}</button>
+          <Link className="button quiet" to="/live"><Icon name="antenna" />Live TV</Link>
         </div>
         <small>{Object.values(providers).filter((p) => !p.available).map((p) => p.name).join(" and ")} coming soon</small>
         {import.meta.env.DEV && <button className="button quiet" onClick={openDemo}>Open the demo library</button>}

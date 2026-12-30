@@ -10,7 +10,8 @@ struct RootView: View {
             switch app.phase {
             case .ready: BrowserView()
             case .launching: Color.house.ignoresSafeArea()
-            default: SignInView()
+            default:
+                if app.route == .live { LiveTVView(standalone: true) } else { SignInView() }
             }
         }
         .overlay(alignment: .bottom) {
@@ -20,6 +21,9 @@ struct RootView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: .openLivePlayerDemo)) { _ in openWindow(id: "live-player") }
+        #endif
         .onReceive(NotificationCenter.default.publisher(for: .openPlayerWindow)) { _ in openWindow(id: "player") }
     }
 }
@@ -36,6 +40,7 @@ private struct BrowserView: View {
                 Section {
                     Label("Home", systemImage: "house").tag(Route.home)
                     Label("Search", systemImage: "magnifyingglass").tag(Route.search)
+                    Label("Live TV", systemImage: "antenna.radiowaves.left.and.right").tag(Route.live)
                     if app.canUseWatchlist { Label("Watchlist", systemImage: "bookmark").tag(Route.watchlist) }
                 }
                 Section("Library") {
@@ -101,6 +106,7 @@ private struct RouteView: View {
     var body: some View {
         switch route {
         case .home: HomeView()
+        case .live: LiveTVView()
         case .search: SearchView()
         case .watchlist: WatchlistView()
         case .playlists: PlaylistsView()
@@ -240,7 +246,7 @@ struct SignInView: View {
                         Button("Sign out") { app.signOut() }.buttonStyle(.quiet)
                     }
                 default:
-                    message("Your films and series, and nothing else.", "Choose a provider. Sign in through your browser.")
+                    message("Your films, series and live TV.", "Choose a provider or connect your own playlist.")
                     HStack {
                         Button("Sign in with Plex") { app.signIn() }.buttonStyle(.primaryAction)
                         Button("Sign in with Kino.watch") {
@@ -253,6 +259,7 @@ struct SignInView: View {
                             Text(provider.rawValue + " · Coming soon").foregroundStyle(.secondary)
                         }
                     }
+                    Button("Live TV", systemImage: "antenna.radiowaves.left.and.right") { app.route = .live }.buttonStyle(.quiet)
                     Button("Configure Kino.watch…") { configuringKino = true }.buttonStyle(.plain)
                     #if DEBUG
                     Button("Open the demo library") { Task { await app.openDemo() } }.buttonStyle(.plain).foregroundStyle(.white.opacity(0.6))

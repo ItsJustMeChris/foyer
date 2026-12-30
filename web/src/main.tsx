@@ -19,12 +19,14 @@ import { Shell } from "./pages/shell.tsx";
 import { launch, queries } from "./state/session.ts";
 import { Failure, Loading } from "./ui/cards.tsx";
 
+const LiveTV = lazy(() => import("./live/LiveTV.tsx"));
 const Player = lazy(() => import("./player/Player.tsx"));
 const Broken = () => { const error = useRouteError(); console.error(error); return <main className="page"><Failure error={error} retry={() => location.reload()} /></main>; };
 
 const router = createBrowserRouter([{
   element: <Shell />, errorElement: <Broken />, children: [
     { index: true, element: <Home /> },
+    { path: "live", element: <Suspense fallback={<Loading />}><LiveTV /></Suspense> },
     { path: "library/:key", element: <LibraryPage /> }, { path: "browse", element: <Browse /> }, { path: "item/:key", element: <ItemPage /> }, { path: "person/:id", element: <Person /> },
     { path: "search", element: <Search /> }, { path: "more", element: <HubPage /> }, { path: "playlists", element: <Playlists /> }, { path: "playlist/:key", element: <PlaylistPage /> }, { path: "watchlist", element: <WatchlistPage /> },
     { path: "channels", element: <ChannelsPage /> }, { path: "channel/:id", element: <ChannelPage /> }, { path: "channel/:id/edit", element: <ChannelEditor /> },

@@ -4,6 +4,8 @@ import FoyerKit
 import ScreenCaptureKit
 import SwiftUI
 
+extension Notification.Name { static let openLivePlayerDemo = Notification.Name("FoyerOpenLivePlayerDemo") }
+
 /// `FOYER_TOUR=home,item:100@2,play:100@3` opens each screen in turn, waits (1.2 seconds unless given)
 /// and saves a picture of it. macOS lets an app capture its own windows without permission.
 @MainActor enum Snapshot {
@@ -27,7 +29,7 @@ import SwiftUI
                 window.orderFrontRegardless(); settings = window
             } else if !route.hasPrefix("wait") { app.openForTesting(route) }
             try? await Task.sleep(for: .seconds(parts.count > 1 ? Double(parts[1]) ?? 1.2 : 1.2))
-            await take(route.replacingOccurrences(of: ":", with: "_"), window: route == "settings" || route.hasPrefix("editor:") ? "settings" : route.hasPrefix("play:") ? "player" : "main")
+            await take(route.replacingOccurrences(of: ":", with: "_"), window: route == "settings" || route.hasPrefix("editor:") ? "settings" : route.hasPrefix("play:") ? "player" : route == "play-live" ? "live-player" : "main")
         }
         print("TOUR done"); fflush(stdout)
     }

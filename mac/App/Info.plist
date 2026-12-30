@@ -13,7 +13,7 @@
 	<key>LSApplicationCategoryType</key><string>public.app-category.entertainment</string>
 	<key>LSMinimumSystemVersion</key><string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSHumanReadableCopyright</key><string>Not affiliated with Plex, Inc.</string>
-	<key>NSLocalNetworkUsageDescription</key><string>Foyer connects to Plex servers on your network.</string>
+	<key>NSLocalNetworkUsageDescription</key><string>Foyer connects to Plex and live TV servers on your network.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>

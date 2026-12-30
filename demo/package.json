@@ -3,6 +3,11 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "scripts": { "start": "node server.mjs", "prepare-media": "node make-media.mjs" },
+  "scripts": {
+    "start": "node server.mjs",
+    "iptv": "node iptv.mjs",
+    "prepare-media": "node make-media.mjs",
+    "test": "node --test iptv.test.mjs"
+  },
   "dependencies": { "sharp": "0.35.6" }
 }

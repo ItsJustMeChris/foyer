@@ -8,7 +8,8 @@ let package = Package(
     platforms: [.macOS(.v26)],
     products: [.library(name: "FoyerKit", targets: ["FoyerKit"])],
     targets: [
-        .target(name: "FoyerKit", resources: [.copy("Resources/channels.json")]),
+        .target(name: "LiveHTTP", linkerSettings: [.linkedLibrary("curl")]),
+        .target(name: "FoyerKit", dependencies: ["LiveHTTP"], resources: [.copy("Resources/channels.json")]),
         .testTarget(name: "FoyerKitTests", dependencies: ["FoyerKit"]),
     ]
 )

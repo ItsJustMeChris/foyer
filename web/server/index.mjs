@@ -5,14 +5,16 @@ import { createServer } from "node:http";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { kinoHandler } from "./kino.mjs";
+import { iptvHandler } from "./iptv.mjs";
 import { listHandler } from "./lists.mjs";
 
 const root = fileURLToPath(new URL("../dist", import.meta.url)), port = Number(process.env.PORT ?? 8080), host = process.env.HOST ?? "0.0.0.0";
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json" };
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json" };
 
 createServer(async (req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
   if (path === "/api/kino") return kinoHandler(req, res);
+  if (path.startsWith("/api/iptv/")) return iptvHandler(req, res);
   if (path === "/api/list") return listHandler(req, res);
   if (path === "/healthz") return res.end("ok");
   if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }

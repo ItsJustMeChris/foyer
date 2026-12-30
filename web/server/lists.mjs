@@ -23,7 +23,7 @@ export function isPrivate(address) {
 
 class ListError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
-async function resolve(hostname) {
+export async function resolve(hostname) {
   const host = hostname.replace(/^\[|\]$/g, "");
   const found = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookup(host, { all: true }).catch(() => { throw new ListError(502, `${host} can't be found.`); });
   if (!allowLan() && found.some((a) => isPrivate(a.address))) throw new ListError(403, "That address is on a private network. Start the Foyer server with FOYER_ALLOW_LAN=1 to allow it.");
