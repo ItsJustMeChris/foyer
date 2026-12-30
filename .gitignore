@@ -1,0 +1,11 @@
+.DS_Store
+node_modules/
+dist/
+build/
+DerivedData/
+.build/
+*.xcodeproj/
+xcuserdata/
+demo/.cache/
+.env
+*.log

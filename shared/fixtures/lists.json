@@ -1,0 +1,69 @@
+{
+  "cases": [
+    {"name": "mdblist", "body": [{"id": 693134, "rank": 1, "title": "Dune: Part Two", "tvdbid": 290272, "imdb_id": "tt15239678", "mediatype": "movie", "release_year": 2024}], "expect": [{"imdb": "tt15239678", "tmdb": 693134, "tvdb": 290272, "title": "Dune: Part Two", "year": 2024, "kind": "movie"}]},
+    {"name": "trakt list items", "body": [{"rank": 1, "type": "show", "show": {"title": "The Crown", "year": 2016, "ids": {"trakt": 1, "slug": "the-crown", "imdb": "tt4786824", "tmdb": 65494, "tvdb": 305574}}}], "expect": [{"imdb": "tt4786824", "tmdb": 65494, "tvdb": 305574, "title": "The Crown", "year": 2016, "kind": "show"}]},
+    {"name": "trakt popular (bare objects)", "body": [{"title": "Coco", "year": 2017, "ids": {"imdb": "tt2380307", "tmdb": 354912}}], "expect": [{"imdb": "tt2380307", "tmdb": 354912, "title": "Coco", "year": 2017}]},
+    {"name": "radarr custom list (StevenLu)", "body": [{"title": "Fargo", "imdb_id": "tt0116282", "poster_url": "https://example.com/x.jpg"}], "expect": [{"imdb": "tt0116282", "title": "Fargo"}]},
+    {"name": "radarr movie resource ignores its internal id", "body": [{"id": 12, "title": "Fargo", "year": 1996, "tmdbId": 275, "imdbId": "tt0116282"}], "expect": [{"imdb": "tt0116282", "tmdb": 275, "title": "Fargo", "year": 1996}]},
+    {"name": "sonarr custom list", "body": [{"tvdbId": 305574}], "expect": [{"tvdb": 305574, "kind": "show"}]},
+    {"name": "tmdb results", "body": {"page": 1, "results": [{"id": 275, "title": "Fargo", "release_date": "1996-04-05"}, {"id": 60622, "name": "Fargo", "first_air_date": "2014-04-15"}]}, "expect": [{"tmdb": 275, "title": "Fargo", "year": 1996, "kind": "movie"}, {"tmdb": 60622, "title": "Fargo", "year": 2014, "kind": "show"}]}
+  ],
+  "text": [
+    {"name": "rss or csv falls back to imdb ids", "body": "<item><link>https://www.imdb.com/title/tt0116282/</link></item>\ntt4786824,x,tt0116282", "expect": ["tt0116282", "tt4786824"]}
+  ],
+  "urls": [
+    {"url": "https://mdblist.com/lists/snoak/imdb-top-250-movies", "provider": "mdblist", "fetch": "https://mdblist.com/lists/snoak/imdb-top-250-movies/json"},
+    {"url": "mdblist.com/lists/snoak/imdb-top-250-movies/json/", "provider": "mdblist", "fetch": "https://mdblist.com/lists/snoak/imdb-top-250-movies/json"},
+    {"url": "https://trakt.tv/users/justin/lists/imdb-top-rated-movies?sort=rank,asc", "provider": "trakt", "fetch": "https://api.trakt.tv/users/justin/lists/imdb-top-rated-movies/items/movie,show"},
+    {"url": "https://app.trakt.tv/users/justin/watchlist", "provider": "trakt", "fetch": "https://api.trakt.tv/users/justin/watchlist/movie,show"},
+    {"url": "https://trakt.tv/movies/trending", "provider": "trakt", "fetch": "https://api.trakt.tv/movies/trending"},
+    {"url": "https://www.themoviedb.org/list/8504994-favourites", "provider": "tmdb", "fetch": "https://api.themoviedb.org/3/list/8504994"},
+    {"url": "https://www.themoviedb.org/collection/10-star-wars-collection", "provider": "tmdb", "fetch": "https://api.themoviedb.org/3/collection/10"},
+    {"url": "https://s3.amazonaws.com/popular-movies/movies.json", "provider": "json", "fetch": "https://s3.amazonaws.com/popular-movies/movies.json"},
+    {"url": "https://www.imdb.com/list/ls000000001/", "provider": "imdb", "fetch": "https://www.imdb.com/list/ls000000001/"},
+    {"url": "ls055592025", "provider": "imdb", "fetch": "https://www.imdb.com/list/ls055592025/"},
+    {"url": "m.imdb.com/de/list/ls055592025/?ref_=abc#share", "provider": "imdb", "fetch": "https://www.imdb.com/list/ls055592025/"},
+    {"url": "https://imdb.com/list/ls055592025/export", "provider": "imdb", "fetch": "https://www.imdb.com/list/ls055592025/"},
+    {"url": "https://www.imdb.com/title/tt0068646/", "provider": "unsupported", "fetch": null},
+    {"url": "https://imdb.com/list/ls123abc/", "provider": "unsupported", "fetch": null},
+    {"url": "https://imdb.com/chart/top/?ref_=home", "provider": "mdblist", "fetch": "https://mdblist.com/lists/snoak/imdb-top-250-movies/json"},
+    {"url": "imdb.com/chart/toptv", "provider": "mdblist", "fetch": "https://mdblist.com/lists/snoak/imdb-top-250-shows/json"},
+    {"url": "https://letterboxd.com/dave/list/official-top-250/", "provider": "unsupported", "fetch": null},
+    {"url": "https://letterboxd.com/dave/", "provider": "feed", "fetch": "https://letterboxd.com/dave/rss/"},
+    {"url": "letterboxd.com/dave/rss", "provider": "feed", "fetch": "https://letterboxd.com/dave/rss/"},
+    {"url": "https://letterboxd.com/dave/watchlist/", "provider": "unsupported", "fetch": null},
+    {"url": "https://letterboxd.com/films/", "provider": "unsupported", "fetch": null},
+    {"url": "https://www.imdb.com/user/ur0000001/watchlist", "provider": "imdb", "fetch": "https://www.imdb.com/user/ur0000001/watchlist/"},
+    {"url": "https://m.imdb.com/pt-br/user/p.kdbeq6dtmzzpiin4k7t4fnunf4/watchlist/?ref_=share", "provider": "imdb", "fetch": "https://www.imdb.com/user/p.kdbeq6dtmzzpiin4k7t4fnunf4/watchlist/"},
+    {"url": "https://imdb.com/user/ur1234567/ratings/", "provider": "unsupported", "fetch": null},
+    {"url": "https://rss.plex.tv/0000-aaaa", "provider": "feed", "fetch": "https://rss.plex.tv/0000-aaaa"},
+    {"url": "https://example.com/picks.xml?a=1", "provider": "feed", "fetch": "https://example.com/picks.xml?a=1"},
+    {"url": "https://example.com/blog/feed/", "provider": "feed", "fetch": "https://example.com/blog/feed/"}
+  ],
+  "imdb": {
+    "titles": [
+      {"imdbId":"tt11280740","title":"Severance","year":2022,"type":"tvSeries","app":"sonarr","tvdbId":371980},
+      {"imdbId":"tt1480055","title":"Winter Is Coming","type":"tvEpisode","app":null},
+      {"imdbId":"tt0113277","title":"Heat","year":1995,"type":"movie","app":"radarr","tmdbId":949},
+      {"imdbId":"tt11280740","title":"Duplicate","app":"sonarr"},
+      {"imdbId":"tt7366338","title":"Chernobyl","type":"tvMiniSeries","app":"sonarr","tvdbId":null},
+      {"imdbId":"invalid","title":"Bad id","app":"radarr"}
+    ],
+    "expect": [
+      {"imdb":"tt11280740","title":"Severance","year":2022,"kind":"show","tvdb":371980},
+      {"imdb":"tt0113277","title":"Heat","year":1995,"kind":"movie","tmdb":949},
+      {"imdb":"tt7366338","title":"Chernobyl","kind":"show"}
+    ]
+  },
+  "feeds": [
+    {"name": "Letterboxd diary", "body": "<?xml version='1.0'?><rss version=\"2.0\" xmlns:letterboxd=\"https://letterboxd.com\" xmlns:tmdb=\"https://themoviedb.org\"><channel><title>Letterboxd - Dave</title><item><title>Dune: Part Two, 2024 - ★★★★</title><link>https://letterboxd.com/dave/film/dune-part-two/</link><guid isPermaLink=\"false\">letterboxd-watch-1</guid><letterboxd:filmTitle>Dune: Part Two</letterboxd:filmTitle><letterboxd:filmYear>2024</letterboxd:filmYear><tmdb:movieId>693134</tmdb:movieId></item><item><title>Oscars 2027</title><link>https://letterboxd.com/dave/list/oscars-2027/</link><guid isPermaLink=\"false\">letterboxd-list-1</guid></item></channel></rss>", "expect": [{"tmdb": 693134, "title": "Dune: Part Two", "year": 2024, "kind": "movie"}]},
+    {"name": "Plex watchlist", "body": "<rss version=\"2.0\"><channel><title>Watchlist</title><item><title>Heat (1995)</title><guid isPermaLink=\"false\">imdb://tt0113277</guid><category>movie</category></item><item><title>Severance (2022)</title><guid isPermaLink=\"false\">tvdb://371980</guid><category>show</category></item></channel></rss>", "expect": [{"imdb": "tt0113277", "title": "Heat", "year": 1995, "kind": "movie"}, {"tvdb": 371980, "title": "Severance", "year": 2022, "kind": "show"}]},
+    {"name": "Atom with escaped text and links as attributes", "body": "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Picks</title><entry><title type=\"html\"><![CDATA[Fast & Loose (1954)]]></title><link rel=\"alternate\" href=\"https://www.imdb.com/title/tt0046974/\"/><summary>Better than tt0000001 and tt0000002</summary></entry><entry><title>Tom &amp; Jerry&#8217;s Caf&#xe9; [2021]</title><link href=\"https://www.themoviedb.org/movie/587807-tom-jerry\"/></entry></feed>", "expect": [{"imdb": "tt0046974", "title": "Fast & Loose", "year": 1954}, {"tmdb": 587807, "title": "Tom & Jerry’s Café", "year": 2021, "kind": "movie"}]},
+    {"name": "release names, with years and numbers in titles", "body": "<rss><channel><item><title>Blade.Runner.2049.2017.1080p.BluRay</title></item><item><title>1917 2019 2160p</title></item><item><title>2012 (2009)</title></item><item><title>Fargo (2014–2024) S02E05</title></item><item><title>Blade Runner 2049</title></item><item><title>Heat 1920x1080</title></item></channel></rss>", "expect": [{"title": "Blade Runner 2049", "year": 2017}, {"title": "1917", "year": 2019}, {"title": "2012", "year": 2009}, {"title": "Fargo", "year": 2014, "kind": "show"}]},
+    {"name": "one post about several films", "body": "<rss><channel><item><title>Weekend picks</title><description>&lt;a href=\"https://imdb.com/title/tt0113277\"&gt;Heat&lt;/a&gt; &lt;a href=\"https://imdb.com/title/tt0110912\"&gt;Pulp Fiction&lt;/a&gt; tt0113277</description></item></channel></rss>", "expect": [{"imdb": "tt0113277"}, {"imdb": "tt0110912"}]},
+    {"name": "feed with nothing to match", "body": "<rss><channel><item><title>Site news</title><pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate></item></channel></rss>", "expect": []},
+    {"name": "broken and hostile feed", "body": "<!DOCTYPE x [<!ENTITY a \"aaaa\">]><rss><channel><item><title>Heat (1995)<item><title>&a;&#xD800;&#x110000; Alien (1979)</title><category></item><item><title>Dune (20٢١)</title></item><item><tmdb:movieId>99999999999999999999</tmdb:movieId></item></channel>", "expect": [{"title": "&a; Alien", "year": 1979}]},
+    {"name": "IMDb export", "body": "﻿Position,Const,Created,Modified,Description,Title,Original Title,URL,Title Type,IMDb Rating,Runtime (mins),Year,Genres\r\n1,tt0113277,2024-01-01,2024-01-01,\"Said \"\"wow\"\",\ntwice\",Heat,Heat,https://www.imdb.com/title/tt0113277/,Movie,8.3,170,1995,\"Crime, Drama\"\r\n2,tt11280740,,,like tt0000009,Severance,Severance,,TV Series,8.7,50,2022,Drama\r\n3,tt1480055,,,,Winter Is Coming,,,TV Episode,9,62,2011,Drama\r\n", "expect": [{"imdb": "tt0113277", "title": "Heat", "year": 1995, "kind": "movie"}, {"imdb": "tt11280740", "title": "Severance", "year": 2022, "kind": "show"}]},
+    {"name": "Letterboxd list export", "body": "Letterboxd list export v7\nDate,Name,Tags,URL,Description\n2024-01-01,Best,,https://boxd.it/a,\n\nPosition,Name,Year,URL,Description\n1,\"Good, the Bad and the Ugly, The\",1966,https://boxd.it/b,\n2,Untitled,,https://boxd.it/c,\n", "expect": [{"title": "Good, the Bad and the Ugly, The", "year": 1966}]}
+  ]
+}

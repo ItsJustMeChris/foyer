@@ -1,0 +1,6 @@
+.git
+mac
+demo
+**/node_modules
+**/dist
+**/.claude

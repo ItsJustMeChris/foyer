@@ -1,0 +1,27 @@
+{
+  "library": [
+    { "ratingKey": "1", "type": "movie", "title": "Dune: Part Two", "year": 2024, "studio": "Legendary Pictures", "guids": ["imdb://tt15239678", "tmdb://693134", "tvdb://290272"] },
+    { "ratingKey": "2", "type": "show", "title": "The Crown", "year": 2016, "studio": "Netflix", "guids": ["imdb://tt4786824", "tmdb://65494", "tvdb://305574"] },
+    { "ratingKey": "3", "type": "movie", "title": "Amélie", "year": 2001, "studio": "UGC", "guids": [] },
+    { "ratingKey": "4", "type": "movie", "title": "Coco", "year": 2017, "studio": "Pixar", "guids": ["tmdb://354912"] },
+    { "ratingKey": "5", "type": "show", "title": "Fargo", "year": 2014, "studio": "FX Productions", "guids": ["tmdb://60622"] },
+    { "ratingKey": "6", "type": "movie", "title": "Fargo", "year": 1996, "studio": "Gramercy", "guids": ["tmdb://275"] },
+    { "ratingKey": "7", "type": "movie", "title": "Foxcatcher", "year": 2014, "studio": "Annapurna", "guids": ["tmdb://87492"] },
+    { "ratingKey": "8", "type": "movie", "title": "Dune: Part Two", "year": 2024, "studio": "Legendary Pictures", "guids": ["imdb://tt15239678", "tmdb://693134"] }
+  ],
+  "cases": [
+    { "name": "imdb id wins, every copy is returned", "entries": [{ "imdb": "tt15239678" }], "expect": ["1", "8"] },
+    { "name": "tmdb ids are scoped by kind", "entries": [{ "tmdb": 60622, "kind": "show" }, { "tmdb": 60622, "kind": "movie" }], "expect": ["5"] },
+    { "name": "tmdb id without a kind only matches when unambiguous", "entries": [{ "tmdb": 275 }], "expect": ["6"] },
+    { "name": "title and year fallback ignores accents and case", "entries": [{ "title": "AMELIE", "year": 2002, "kind": "movie" }], "expect": ["3"] },
+    { "name": "title fallback needs a year", "entries": [{ "title": "Coco", "kind": "movie" }], "expect": [] },
+    { "name": "title fallback respects kind", "entries": [{ "title": "Fargo", "year": 1996, "kind": "movie" }], "expect": ["6"] },
+    { "name": "a conflicting id blocks the title fallback", "entries": [{ "title": "Fargo", "year": 1996, "kind": "movie", "tmdb": 999999 }], "expect": [] },
+    { "name": "list order is kept and duplicates dropped", "entries": [{ "tmdb": 354912, "kind": "movie" }, { "imdb": "tt4786824" }, { "tmdb": 354912, "kind": "movie" }], "expect": ["4", "2"] }
+  ],
+  "studios": [
+    { "names": ["netflix"], "expect": ["2"] },
+    { "names": ["FX"], "expect": [] },
+    { "names": ["FX Productions", "Pixar"], "expect": ["4", "5"] }
+  ]
+}

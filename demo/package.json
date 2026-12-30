@@ -1,0 +1,8 @@
+{
+  "name": "foyer-demo-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": { "start": "node server.mjs", "prepare-media": "node make-media.mjs" },
+  "dependencies": { "sharp": "0.35.6" }
+}

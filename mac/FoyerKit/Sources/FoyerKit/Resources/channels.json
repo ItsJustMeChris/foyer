@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "channels": [
+    {
+      "id": "netflix", "opening": "curtain", "name": "Netflix", "wordmark": "NETFLIX", "style": "condensed",
+      "accent": "#E50914", "ink": "#140304", "blurb": "Everything you own that streams there",
+      "sources": [
+        { "type": "list", "url": "https://mdblist.com/lists/garycrawfordgc/netflix-shows" },
+        { "type": "list", "url": "https://mdblist.com/lists/garycrawfordgc/netflix-movies" },
+        { "type": "list", "url": "https://mdblist.com/lists/snoak/latest-netflix-tv-shows" },
+        { "type": "studio", "names": ["Netflix", "Netflix Animation"] },
+        { "type": "list", "url": "https://mdblist.com/lists/snoak/latest-netflix-movies" },
+        { "type": "tmdb", "provider": 8 }
+      ],
+      "shelves": []
+    },
+    {
+      "id": "disney", "opening": "stardust", "name": "Disney+", "wordmark": "Disney+", "style": "rounded",
+      "accent": "#3D8BFF", "ink": "#030A1F", "blurb": "Disney, Pixar, Marvel and Star Wars",
+      "sources": [
+        { "type": "studio", "names": ["Disney+", "Walt Disney Pictures", "Walt Disney Animation Studios", "Walt Disney Productions", "Pixar", "Marvel Studios", "Lucasfilm", "Lucasfilm Ltd.", "Lucasfilm Animation", "Marvel Animation", "Disney Channel", "National Geographic", "20th Century Studios"] },
+        { "type": "list", "url": "https://mdblist.com/lists/garycrawfordgc/disney-shows" },
+        { "type": "list", "url": "https://mdblist.com/lists/garycrawfordgc/disney-movies" },
+        { "type": "list", "url": "https://mdblist.com/lists/snoak/latest-disney-plus-tv-shows" },
+        { "type": "list", "url": "https://mdblist.com/lists/snoak/latest-disney-plus-movies" },
+        { "type": "tmdb", "provider": 337 }
+      ],
+      "shelves": [
+        { "title": "Disney", "studios": ["Walt Disney Pictures", "Walt Disney Animation Studios", "Walt Disney Productions", "Disney Channel"] },
+        { "title": "Pixar", "studios": ["Pixar"] },
+        { "title": "Marvel", "studios": ["Marvel Studios", "Marvel Animation"] },
+        { "title": "Star Wars", "studios": ["Lucasfilm", "Lucasfilm Ltd.", "Lucasfilm Animation"] },
+        { "title": "National Geographic", "studios": ["National Geographic"] }
+      ]
+    },
+    {
+      "id": "hbo", "opening": "iris", "name": "HBO Max", "wordmark": "HBO Max", "style": "wide",
+      "accent": "#9A6BFF", "ink": "#0B0617", "blurb": "Prestige series and Warner films",
+      "sources": [
+        { "type": "studio", "names": ["HBO", "HBO Max", "Max", "HBO Films", "HBO Documentary Films", "Warner Bros. Pictures", "New Line Cinema", "DC Studios"] },
+        { "type": "list", "url": "https://mdblist.com/lists/garycrawfordgc/hbo-shows" },
+        { "type": "list", "url": "https://mdblist.com/lists/snoak/latest-max-tv-shows" },
+        { "type": "list", "url": "https://mdblist.com/lists/snoak/latest-max-movies" },
+        { "type": "tmdb", "provider": 1899 }
+      ],
+      "shelves": [
+        { "title": "HBO Originals", "studios": ["HBO", "HBO Max", "Max", "HBO Films", "HBO Documentary Films"] },
+        { "title": "Warner Bros.", "studios": ["Warner Bros. Pictures", "New Line Cinema"] }
+      ]
+    },
+    {
+      "id": "prime", "opening": "current", "name": "Prime Video", "wordmark": "prime video", "style": "rounded",
+      "accent": "#1FA2FF", "ink": "#04121F", "blurb": "Amazon originals and more",
+      "sources": [
+        { "type": "list", "url": "https://mdblist.com/lists/garycrawfordgc/amazon-prime-shows" },
+        { "type": "list", "url": "https://mdblist.com/lists/garycrawfordgc/amazon-prime-movies" },
+        { "type": "studio", "names": ["Prime Video", "Amazon", "Amazon Studios", "Amazon MGM Studios", "Amazon Prime Video"] },
+        { "type": "list", "url": "https://mdblist.com/lists/snoak/latest-amazon-prime-tv-shows" },
+        { "type": "list", "url": "https://mdblist.com/lists/snoak/latest-amazon-prime-movies" },
+        { "type": "tmdb", "provider": 9 }
+      ],
+      "shelves": []
+    },
+    {
+      "id": "appletv", "opening": "eclipse", "name": "Apple TV", "wordmark": "Apple TV", "style": "rounded",
+      "accent": "#F2F2F4", "ink": "#0B0B0D", "blurb": "Apple Originals in your library",
+      "sources": [
+        { "type": "studio", "names": ["Apple TV+", "Apple TV", "Apple Studios", "Apple Original Films", "Apple"] },
+        { "type": "list", "url": "https://mdblist.com/lists/snoak/latest-apple-tv-plus-tv-shows" },
+        { "type": "list", "url": "https://mdblist.com/lists/snoak/latest-apple-tv-plus-movies" },
+        { "type": "tmdb", "provider": 350 }
+      ],
+      "shelves": []
+    },
+    {
+      "id": "hulu", "opening": "bounce", "name": "Hulu", "wordmark": "hulu", "style": "rounded",
+      "accent": "#1CE783", "ink": "#03130B", "blurb": "FX, Hulu originals and next-day TV",
+      "sources": [
+        { "type": "list", "url": "https://mdblist.com/lists/garycrawfordgc/hulu-shows" },
+        { "type": "list", "url": "https://mdblist.com/lists/garycrawfordgc/hulu-movies" },
+        { "type": "studio", "names": ["Hulu", "FX", "FXX", "FX Productions", "20th Television", "Searchlight Pictures"] },
+        { "type": "tmdb", "provider": 15 }
+      ],
+      "shelves": [{ "title": "FX", "studios": ["FX", "FXX", "FX Productions"] }]
+    },
+    {
+      "id": "a24", "opening": "leader", "name": "A24", "wordmark": "A24", "style": "wide",
+      "accent": "#EDE6D6", "ink": "#100E0B", "blurb": "The house of A24",
+      "sources": [{ "type": "studio", "names": ["A24"] }],
+      "shelves": []
+    },
+    {
+      "id": "ghibli", "opening": "watercolour", "name": "Studio Ghibli", "wordmark": "Studio Ghibli", "style": "rounded",
+      "accent": "#6FC3DF", "ink": "#06141A", "blurb": "Hand-drawn worlds",
+      "sources": [{ "type": "studio", "names": ["Studio Ghibli"] }],
+      "shelves": []
+    },
+    {
+      "id": "top250", "opening": "rolling", "name": "Top 250", "wordmark": "TOP 250", "style": "condensed",
+      "accent": "#F5C84B", "ink": "#141004", "blurb": "The highest rated films and series",
+      "sources": [
+        { "type": "list", "url": "https://mdblist.com/lists/snoak/imdb-top-250-movies" },
+        { "type": "list", "url": "https://mdblist.com/lists/snoak/imdb-top-250-shows" }
+      ],
+      "shelves": []
+    },
+    {
+      "id": "trending", "opening": "rising", "name": "Trending", "wordmark": "TRENDING", "style": "condensed",
+      "accent": "#FF7A3D", "ink": "#170903", "blurb": "What everyone is watching, if you have it",
+      "sources": [
+        { "type": "list", "url": "https://mdblist.com/lists/snoak/trending-movies" },
+        { "type": "list", "url": "https://mdblist.com/lists/snoak/trakt-s-trending-shows" }
+      ],
+      "shelves": []
+    }
+  ]
+}

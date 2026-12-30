@@ -1,0 +1,43 @@
+{
+  "quality": [
+    { "name": "streams decide when they're there", "media": { "videoResolution": "4k", "bitrate": 24000, "Part": [{ "file": "/m/Film.HDR.mkv", "Stream": [{ "streamType": 1, "DOVIPresent": true }] }] }, "library": "Movies", "label": "4K Dolby Vision" },
+    { "name": "streams overrule a misleading name", "media": { "videoResolution": "1080", "Part": [{ "file": "/m/Film.HDR.mkv", "Stream": [{ "streamType": 1 }] }] }, "library": "Movies", "label": "1080p" },
+    { "name": "library name says Dolby Vision", "media": { "videoResolution": "4k" }, "library": "Movies - 4K DolbyVision", "label": "4K Dolby Vision" },
+    { "name": "a library name only speaks for 4K files", "media": { "videoResolution": "1080" }, "library": "Movies - 4K DolbyVision", "label": "1080p" },
+    { "name": "file name says HDR", "media": { "videoResolution": "4k", "Part": [{ "file": "/m/Film (2020)/Film.2020.2160p.BluRay.HDR10.x265.mkv" }] }, "library": "Movies", "label": "4K HDR" },
+    { "name": "file name says both", "media": { "videoResolution": "4k", "Part": [{ "file": "C:\\m\\Film.DV.HDR10.mkv" }] }, "library": "Movies", "label": "4K Dolby Vision" },
+    { "name": "folders don't count", "media": { "videoResolution": "1080", "Part": [{ "file": "/HDR/Film.mkv" }] }, "library": "Movies", "label": "1080p" },
+    { "name": "words, not letters", "media": { "videoResolution": "4k", "Part": [{ "file": "/m/Advent DVD.mkv" }] }, "library": "Movies", "label": "4K" },
+    { "name": "width fills in for a missing resolution", "media": { "width": 3840, "height": 1600 }, "library": "Movies", "label": "4K" },
+    { "name": "small files are SD", "media": { "videoResolution": "480" }, "library": "Movies", "label": "SD" },
+    { "name": "nothing known", "media": {}, "library": "Movies", "label": null }
+  ],
+  "order": {
+    "copies": [
+      { "id": "hd", "media": { "videoResolution": "1080", "bitrate": 9000 }, "library": "Movies" },
+      { "id": "sdr4k", "media": { "videoResolution": "4k", "bitrate": 30000 }, "library": "Movies - 4K" },
+      { "id": "dv", "media": { "videoResolution": "4k", "bitrate": 24000 }, "library": "Movies - 4K DolbyVision" },
+      { "id": "remux", "media": { "videoResolution": "4k", "bitrate": 71000, "videoProfile": "main 10" }, "library": "Movies - 4K Remux" },
+      { "id": "sd", "media": { "videoResolution": "sd", "bitrate": 1500 }, "library": "Movies" }
+    ],
+    "best": ["remux", "dv", "sdr4k", "hd", "sd"],
+    "hd": ["hd", "sd", "sdr4k", "dv", "remux"],
+    "smallest": ["sd", "hd", "dv", "sdr4k", "remux"]
+  },
+  "merge": {
+    "library": [
+      { "ratingKey": "1", "type": "movie", "title": "Dune: Part Two", "year": 2024, "guid": "plex://movie/a", "Guid": [{ "id": "imdb://tt15239678" }], "librarySectionID": "1", "Media": [{ "videoResolution": "1080", "bitrate": 9000 }] },
+      { "ratingKey": "2", "type": "movie", "title": "Dune: Part Two", "year": 2024, "guid": "plex://movie/a", "Guid": [{ "id": "imdb://tt15239678" }], "librarySectionID": "2", "Media": [{ "videoResolution": "4k", "bitrate": 24000 }] },
+      { "ratingKey": "3", "type": "movie", "title": "Home video", "guid": "local://3", "librarySectionID": "1", "Media": [{ "videoResolution": "1080" }] },
+      { "ratingKey": "4", "type": "movie", "title": "Home video", "guid": "local://4", "librarySectionID": "1", "Media": [{ "videoResolution": "1080" }] },
+      { "ratingKey": "5", "type": "show", "title": "Severance", "year": 2022, "guid": "plex://show/b", "leafCount": 3, "librarySectionID": "4" },
+      { "ratingKey": "6", "type": "show", "title": "Severance", "year": 2022, "guid": "plex://show/b", "leafCount": 19, "librarySectionID": "3" }
+    ],
+    "sections": { "1": "Movies", "2": "Movies - 4K", "3": "TV", "4": "TV - 4K" },
+    "titles": ["2", "3", "4", "6"],
+    "copies": { "1": ["2", "1"], "5": ["6", "5"], "3": ["3"] },
+    "match": { "entries": [{ "imdb": "tt15239678" }], "expect": ["2"] },
+    "unique": { "of": ["1", "2", "3", "5", "6", "4"], "expect": ["1", "3", "6", "4"] },
+    "quality": { "1": "4K", "3": "1080p", "5": null }
+  }
+}
