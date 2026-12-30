@@ -24,14 +24,18 @@ struct FoyerLiveApp: App {
 
 struct LiveTab: View {
     @Environment(Television.self) private var tv
+    // AVKit may temporarily hide Player when it presents the video fullscreen.
+    // Only dismissing the station's own cover should end the live session.
+    @State private var playback = LivePlayback()
+
     var body: some View {
         @Bindable var tv = tv
         Group {
             if let library = tv.library {
                 Browser(library: library)
                     .id(tv.revision)
-                    .fullScreenCover(item: $tv.playing) { station in
-                        Player(library: library, station: station)
+                    .fullScreenCover(item: $tv.playing, onDismiss: { playback.stop() }) { station in
+                        Player(library: library, station: station, playback: playback)
                     }
             } else {
                 Welcome()

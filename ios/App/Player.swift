@@ -6,10 +6,7 @@ struct Player: View {
     let library: LiveCatalogue
     let station: LiveStation
     @Environment(\.dismiss) private var dismiss
-    @State private var player = AVPlayer()
-    @State private var failed = false
-    @State private var retry = 0
-    @State private var liveEdge: CMTime?
+    let playback: LivePlayback
 
     var body: some View {
         VStack(spacing: 0) {
@@ -30,13 +27,15 @@ struct Player: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Color.black.aspectRatio(16 / 9, contentMode: .fit)
                         .overlay {
-                            if failed {
+                            if playback.failed {
                                 VStack(spacing: 12) {
                                     Text("This station couldn’t play. Check the network and HLS format.")
                                         .font(.subheadline).multilineTextAlignment(.center)
-                                    Button("Try again") { retry += 1 }.buttonStyle(.bordered)
+                                    Button("Try again") { playback.start(library.source, station: station) }.buttonStyle(.bordered)
                                 }.padding(24)
-                            } else { NativePlayer(player: player) }
+                            } else if let player = playback.player {
+                                NativePlayer(player: player)
+                            } else { ProgressView() }
                         }
                     GuideData(guide: library.guide, station: station) { schedule in
                         VStack(alignment: .leading, spacing: 12) {
@@ -44,7 +43,7 @@ struct Player: View {
                                 Circle().fill(.red).frame(width: 8, height: 8)
                                 Text("LIVE").font(.caption.bold())
                                 Spacer()
-                                if let liveEdge {
+                                if let liveEdge = playback.liveEdge, let player = playback.player {
                                     Button("Go live") { player.seek(to: liveEdge); player.play() }
                                         .buttonStyle(.bordered).buttonBorderShape(.capsule)
                                 }
@@ -75,33 +74,55 @@ struct Player: View {
         }
         .foregroundStyle(Color.ivory)
         .background(Color.house.ignoresSafeArea())
-        .task(id: retry) {
-            failed = false
-            liveEdge = nil
-            guard let url = try? library.source.stream(station) else { failed = true; return }
-            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-            let item = AVPlayerItem(url: url)
-            player.replaceCurrentItem(with: item)
-            player.play()
-            do {
-                while !Task.isCancelled {
-                    try await Task.sleep(for: .seconds(1))
-                    if item.status == .failed || player.status == .failed {
-                        failed = true
-                        liveEdge = nil
-                        player.replaceCurrentItem(with: nil)
-                        return
-                    }
-                    if item.duration.isIndefinite, let range = item.seekableTimeRanges.last?.timeRangeValue {
-                        liveEdge = range.end.seconds - item.currentTime().seconds > 15 ? range.end : nil
-                    }
+        .onAppear { playback.start(library.source, station: station) }
+    }
+}
+
+/// AVKit owns the inline/fullscreen transition. Use one player and one item
+/// throughout it, including when returning to the inline view while paused.
+@MainActor @Observable
+final class LivePlayback {
+    private(set) var player: AVPlayer?
+    private(set) var failed = false
+    private(set) var liveEdge: CMTime?
+    private var stationID: String?
+    @ObservationIgnored private var monitor: Task<Void, Never>?
+
+    func start(_ source: LiveSource, station: LiveStation) {
+        guard stationID != station.id || player == nil else { return }
+        stop()
+        guard let url = try? source.stream(station) else { failed = true; return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        let item = AVPlayerItem(url: url)
+        let player = AVPlayer(playerItem: item)
+        self.player = player
+        stationID = station.id
+        player.play()
+        monitor = Task { [weak self, weak player] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self, let player, self.player === player else { return }
+                if item.status == .failed || player.status == .failed {
+                    self.stop()
+                    self.failed = true
+                    return
                 }
-            } catch {}
+                if item.duration.isIndefinite, let range = item.seekableTimeRanges.last?.timeRangeValue {
+                    self.liveEdge = range.end.seconds - item.currentTime().seconds > 15 ? range.end : nil
+                } else if self.liveEdge != nil { self.liveEdge = nil }
+            }
         }
-        .onDisappear {
-            player.pause()
-            player.replaceCurrentItem(with: nil)
-        }
+    }
+
+    func stop() {
+        monitor?.cancel()
+        monitor = nil
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
+        player = nil
+        stationID = nil
+        liveEdge = nil
+        failed = false
     }
 }
 
@@ -112,5 +133,7 @@ private struct NativePlayer: UIViewControllerRepresentable {
         controller.player = player
         return controller
     }
-    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {}
+    func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
+        if controller.player !== player { controller.player = player }
+    }
 }
