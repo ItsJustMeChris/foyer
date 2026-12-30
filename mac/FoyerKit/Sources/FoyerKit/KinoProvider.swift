@@ -135,6 +135,7 @@ public struct KinoProvider: MediaProvider {
             var episode = MediaItem(ratingKey: "\(parent)-e\(n)", kind: .episode, title: video.text("title") ?? "Episode \(n)")
             episode.key = episode.ratingKey; episode.parentIndex = number; episode.index = n
             episode.parentRatingKey = parent; episode.grandparentRatingKey = show.ratingKey
+            episode.seriesGuids = show.guids
             episode.grandparentTitle = show.title; episode.grandparentThumb = show.thumb; episode.grandparentArt = show.art
             episode.thumb = video.text("thumbnail"); episode.summary = video.text("plot")
             episode.duration = video.number("duration").map { $0 * 1000 }

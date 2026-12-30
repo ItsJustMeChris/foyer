@@ -93,7 +93,7 @@ export function useCopies(item: Item, enabled = true) {
 
 // ---- Actions ----
 /** Watch state shows up on most screens, so refetch everything but the slow, rarely changing parts. */
-export const refresh = () => queries.invalidateQueries({ predicate: (q) => !["index", "channel", "sections", "watchlist", "filters", "copies"].includes(String(q.queryKey[0])) });
+export const refresh = () => queries.invalidateQueries({ predicate: (q) => !["index", "channel", "sections", "watchlist", "filters", "copies", "introdb"].includes(String(q.queryKey[0])) });
 export async function toggleWatched(server: MediaProvider, item: Item) { try { await server.personal?.setWatched(!isWatched(item), item.ratingKey); await refresh(); } catch (e) { report(e); } }
 export async function removeFromDeck(server: MediaProvider, item: Item) { try { await server.personal?.removeFromContinueWatching(item.ratingKey); await refresh(); } catch (e) { report(e); } }
 export async function setWatchlisted(on: boolean, item: Item) { try { await plexTV.setWatchlisted(on, item.guid ?? "", plexToken()); await queries.invalidateQueries({ queryKey: ["watchlist"] }); } catch (e) { report(e); } }

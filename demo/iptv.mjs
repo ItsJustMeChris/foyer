@@ -5,13 +5,15 @@ import { createReadStream, existsSync, readFileSync } from "node:fs";
 import { Readable, pipeline } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createGzip } from "node:zlib";
+import { variedGroup, variedStation } from "./varied-lineup.mjs";
 import { backdrop, logo } from "./art.mjs";
 
 // Opt in to a large gzipped response and a slow guide. Padding includes quoted
 // delimiters, escaped quotes, nested objects and Unicode across chunk boundaries.
 const heavy = process.env.HEAVY === "1";
 const extra = heavy ? { tags: ['HD "east", west', '日本', '][,{}'], notes: "Programme metadata. ".repeat(130) } : undefined;
-const count = Number(process.env.STATIONS ?? 30_000);
+const varied = process.env.VARIED === "1";
+const count = Number(process.env.STATIONS ?? (varied ? 52_000 : 30_000));
 if (!Number.isInteger(count) || count < 1 || count > 1_000_000) throw Error("STATIONS must be between 1 and 1,000,000");
 let concurrent = 0;
 const stats = { catalogueBytes: 0, maxGuideConcurrency: 0, auth: 0, categories: 0, streams: 0, epg: 0, playlists: 0, xmltv: 0, logos: 0, images: 0, playback: 0, segments: 0 };
@@ -24,17 +26,21 @@ const featured = [
 ];
 const regions = ["UK", "US", "México", "Brasil", "Türkiye", "España", "France", "Deutschland", "日本", "مصر"];
 const genres = ["Nature", "Sport", "Film", "News", "Music", "Food & Travel", "Science", "Drama", "Family", "Classics"];
-const categories = regions.flatMap(region => genres.map(genre => region + " | " + genre))
+const categories = (varied ? Array.from({length:932}, (_,i) => variedGroup(i)) : regions.flatMap(region => genres.map(genre => region + " | " + genre)))
   .slice(0, count).map((category_name, i) => ({ category_id: String(i + 1), category_name, parent_id: 0 }));
 const valid = id => Number.isInteger(id) && id >= 1 && id <= count;
-const category = id => categories[(id - 1) % categories.length];
+const category = id => {
+  if (!varied || categories.length < 2) return categories[(id-1) % categories.length];
+  return id <= 293 ? categories[0] : categories[1 + (id-294) % (categories.length-1)];
+};
 function name(id) {
+  if (varied) return variedStation(id, category(id).category_name);
   if (featured[id - 1]) return featured[id - 1][0];
   if (id === count) return "Last Horizon " + id;
   if (id % 113 === 0) return "City Classics"; // Duplicate labels, unique IDs
   return category(id).category_name + " " + id + (id % 7 === 0 ? " HD" : "");
 }
-const logoURL = id => id % 37 === 0 ? "" : base + "/logo/" + id + ".png";
+const logoURL = id => id % 37 === 0 ? "" : base + "/logo/" + (varied ? Math.min(6, id) : id) + ".png";
 const still = id => base + "/art/" + id + ".jpg";
 const channel = id => "station" + id + ".demo";
 const current = () => Math.floor(Date.now() / 3_600_000) * 3600;
@@ -45,18 +51,19 @@ const iso = sec => new Date(sec * 1000).toISOString().slice(0, 19).replace("T", 
 const stamp = sec => iso(sec).replace(/[- :]/g, "") + " +0000";
 function title(id, start) {
   const slot = (start - since) / 3600;
+  if (varied) return [["Evening Edition", "Market Report", "Today in Focus"], ["Weather Desk", "Forecast", "Across the Coast"], ["Live Football", "Postgame", "Sports Centre"]][id === 5 ? 1 : id < 6 ? 0 : 2][slot % 3];
   return featured[id - 1]?.[1 + (slot % 4)] ?? genres[(id - 1) % genres.length] + " Hour " + (slot + 1);
 }
 function epg(id, limit) {
   const now = current();
   // A few stations have no listings. Vary numeric and string timestamps as real providers do.
-  const length = id % 89 === 0 ? 0 : Math.min(24, Math.max(1, Number(limit) || 4));
+  const length = (varied ? id % 2 === 0 : id % 89 === 0) ? 0 : Math.min(24, Math.max(1, Number(limit) || 4));
   return { epg_listings: Array.from({ length }, (_, index) => {
     const start = now + index * 3600, end = start + 3600, programme = title(id, start);
     return { id: String(id * 100 + index), epg_id: String(id), channel_id: channel(id), lang: "en",
       title: b64(programme), description: b64(programme + " on " + name(id)), start: iso(start), end: iso(end),
       start_timestamp: String(start), stop_timestamp: id % 7 ? String(end) : end,
-      image: index === 0 && id <= featured.length ? still(id) : "", now_playing: index === 0 ? 1 : 0, has_archive: 0 };
+      image: !varied && index === 0 && id <= featured.length ? still(id) : "", now_playing: index === 0 ? 1 : 0, has_archive: 0 };
   }) };
 }
 
@@ -187,7 +194,7 @@ const server = createServer(async (req, res) => {
     if (image && valid(Number(image[2]))) {
       const id = Number(image[2]);
       res.setHeader("Cache-Control", "public, max-age=3600");
-      if (image[1] === "logo") { stats.logos++; return send("image/png", await logo(name(id), 256, 96)); }
+      if (image[1] === "logo") { stats.logos++; return send("image/png", await logo(varied ? "METRO" : name(id), 256, 96)); }
       stats.images++;
       const file = new URL(`art/${id}.jpg`, import.meta.url);
       return send("image/jpeg", existsSync(file) ? createReadStream(file) : await backdrop(name(id), 800, 450));

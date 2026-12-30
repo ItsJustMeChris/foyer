@@ -5,10 +5,11 @@ import { type Channel, presets } from "../lists/channels.ts";
 import { createStore } from "./store.ts";
 
 export interface Settings extends Credentials { channels: Channel[]; quality: Quality; intros: boolean; autoplay: boolean; subtitleScale: number; volume: number; mergeCopies: boolean; prefer: Preference; presetLists: number;
+  useIntroDB: boolean;
   /** The view last used in each library, by server and library. */
   libraryViews: Record<string, string> }
 const region = new Intl.Locale(navigator.language).region ?? "US";
-export const settings = createStore<Settings>({ channels: presets, traktClientID: "", tmdbKey: "", region, radarrURL: "", radarrKey: "", quality: "original", intros: true, autoplay: true, subtitleScale: 1, volume: 1, mergeCopies: true, prefer: "best", presetLists: 0, libraryViews: {} }, "foyer.settings");
+export const settings = createStore<Settings>({ channels: presets, traktClientID: "", tmdbKey: "", region, radarrURL: "", radarrKey: "", quality: "original", intros: true, useIntroDB: true, autoplay: true, subtitleScale: 1, volume: 1, mergeCopies: true, prefer: "best", presetLists: 0, libraryViews: {} }, "foyer.settings");
 // Built-in channels gained lists after people had saved theirs. Add those once, so removing one sticks.
 if (settings.get().presetLists < 2) settings.set({ presetLists: 2, channels: settings.get().channels.map((c) => {
   const have = new Set(c.sources.map((s) => JSON.stringify(s))), more = presets.find((p) => p.id === c.id)?.sources.filter((s) => s.type === "list" && !have.has(JSON.stringify(s))) ?? [];

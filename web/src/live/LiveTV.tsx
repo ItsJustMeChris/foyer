@@ -17,10 +17,10 @@ export default function LiveTV() {
     staleTime: 0, refetchOnWindowFocus: true, retry: false });
   const source = session.data?.source;
   const [testing, demo] = useState(false);
-  async function runDemo() {
+  async function runDemo(varied = false) {
     demo(true);
     try {
-      apply(await request<Status>("session", {kind:"xtream", name:"Demo TV", url:"http://127.0.0.1:32500", username:"demo", password:"demo"}));
+      apply(await request<Status>("session", {kind:"xtream", name:varied ? "Regional TV" : "Demo TV", url:varied ? "http://127.0.0.1:32504" : "http://127.0.0.1:32500", username:"demo", password:"demo"}));
     } catch { notify("Start the local IPTV demo and enable LAN access on the development server."); }
     finally { demo(false); }
   }
@@ -45,7 +45,7 @@ export default function LiveTV() {
         <div className="actions wrap">
           <button className="button primary" disabled={testing} onClick={() => edit(true)}><Icon name="plus" />Add IPTV source</button>
           {import.meta.env.DEV && import.meta.env.VITE_IPTV_DEMO === "1" &&
-            <button className="button quiet" disabled={testing} onClick={() => void runDemo()}>{testing ? "Loading demo…" : "Try 30,000 stations"}</button>}
+            <button className="button quiet" disabled={testing} onClick={() => void runDemo(params.has("varied"))}>{testing ? "Loading demo…" : params.has("varied") ? "Explore 932 groups" : "Try 30,000 stations"}</button>}
         </div>
       </div></main>}
     {editing && <Sources source={source} close={() => edit(false)} apply={apply} />}

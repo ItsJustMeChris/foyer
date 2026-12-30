@@ -1,22 +1,24 @@
 name: FoyerLive
 options:
   deploymentTarget: { iOS: "26.0" }
+packages:
+  FoyerKit: { path: ../mac/FoyerKit }
 targets:
   FoyerLive:
     type: application
     platform: iOS
     sources:
       - App
-      - ../mac/FoyerKit/Sources/FoyerKit/LiveTV.swift
-      - ../mac/FoyerKit/Sources/FoyerKit/LiveGuide.swift
-      - ../web/public/icon-512.png
+      - ../mac/App/Views/ChannelOpening.swift
+    dependencies:
+      - package: FoyerKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.foyer.live
         SWIFT_VERSION: "6.0"
         TARGETED_DEVICE_FAMILY: "1"
-        MARKETING_VERSION: 0.1.0
-        CURRENT_PROJECT_VERSION: 1
+        MARKETING_VERSION: 0.2.0
+        CURRENT_PROJECT_VERSION: 3
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: App/Info.plist
@@ -26,3 +28,17 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
     scheme:
       disableMainThreadChecker: false
+      testTargets:
+        - FoyerPhoneTests
+  FoyerPhoneTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: FoyerLive
+    settings:
+      base:
+        TEST_TARGET_NAME: FoyerLive
+        PRODUCT_BUNDLE_IDENTIFIER: app.foyer.live.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"

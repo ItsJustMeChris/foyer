@@ -2,6 +2,7 @@ import AVFoundation
 import FoyerKit
 import SwiftUI
 
+#if os(macOS)
 /// Fills the window the first time a channel is entered. Centred on the space beside the sidebar,
 /// and stays centred if the sidebar is opened or closed meanwhile. A click or Escape skips it.
 struct ChannelOpening: View {
@@ -23,6 +24,8 @@ struct ChannelOpening: View {
         .accessibilityHidden(true)
     }
 }
+
+#endif
 
 struct OpeningCanvas: View {
     let channel: Channel
@@ -433,6 +436,7 @@ struct OpeningArt {
     }
 }
 
+#if os(macOS)
 /// Plays the viewer's own clip. It's shown whole, beside the sidebar, over a blurred copy of itself
 /// that fills the rest of the window, so there are never bars around it.
 private struct ClipOpening: NSViewRepresentable {
@@ -485,6 +489,8 @@ private struct ClipOpening: NSViewRepresentable {
     func updateNSView(_ view: Screen, context: Context) { view.covered = covered }
     static func dismantleNSView(_ view: Screen, coordinator: ()) { view.stop() }
 }
+
+#endif
 
 /// Checks a file before it's accepted as an opening.
 func isPlayableClip(_ url: URL) async -> Bool {

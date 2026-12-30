@@ -78,10 +78,91 @@ public enum LiveError: Error, LocalizedError, Equatable {
     }
 }
 
+/// Identity stays with the provider. Cleaned typography is display data only.
+private struct ProviderLabel {
+    let title: String
+    let region: String?
+    let location: String?
+    let quality: String?
+
+    private static let prefix = try! NSRegularExpression(pattern: #"^([A-Z]{2,4})\s*[|:]\s*(?=\S)"#)
+    private static let suffix = try! NSRegularExpression(
+        pattern: #"(?i)\s+((?:(?:UHD|FHD|HD|SD|4K|8K|RAW|VIP|HEVC|HDR|[0-9]{3,4}P|[0-9]{2,3}\s*FPS)(?:[ /]+|$))+)\s*$"#)
+    private static let city = try! NSRegularExpression(pattern: #"\s*\[([^\[\]]{2,64})\]\s*$"#)
+    private static let decoration = CharacterSet.whitespacesAndNewlines.union(.init(charactersIn: "☼★☆⁕•"))
+    private static let tag = try! NSRegularExpression(pattern: #"(?i)^(UHD|FHD|HD|SD|4K|8K|RAW|VIP|HEVC|HDR|[0-9]{3,4}P)$"#)
+
+    static func divider(_ name: String) -> Bool {
+        for marker in ["###", "***", "===", "━━━", "═══", "•••", "███"] where name.hasPrefix(marker) && name.hasSuffix(marker) { return true }
+        return false
+    }
+
+    static func folded(_ text: String) -> String {
+        text.precomposedStringWithCompatibilityMapping
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+    }
+
+    init(_ raw: String, category: Bool = false) {
+        var text = raw.precomposedStringWithCompatibilityMapping.trimmingCharacters(in: Self.decoration)
+        var code: String?, place: String?, format: String?
+        func remove(_ regex: NSRegularExpression) -> String? {
+            guard let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  let sub = Range(match.range(at: 1), in: text), let full = Range(match.range, in: text),
+                  full != text.startIndex..<text.endIndex else { return nil }
+            let value = String(text[sub])
+            text.removeSubrange(full)
+            return value
+        }
+        if category && (text.hasPrefix("4K|") || text.hasPrefix("8K|")) {
+            format = String(text.prefix(2))
+            text = String(text.dropFirst(3)).trimmingCharacters(in: Self.decoration)
+        } else { code = remove(Self.prefix) }
+        if let q = remove(Self.suffix), format == nil { format = q }
+        if !category, let bracket = remove(Self.city) {
+            if Self.tag.firstMatch(in: bracket, range: NSRange(bracket.startIndex..., in: bracket)) != nil {
+                format = format ?? bracket
+            } else { place = bracket }
+            if format == nil { format = remove(Self.suffix) }
+        }
+        if format != nil { text = text.trimmingCharacters(in: .init(charactersIn: " .|")) }
+        title = text.isEmpty ? raw : text
+        region = code
+        location = place
+        quality = format?.uppercased().replacingOccurrences(of: "FPS", with: "fps")
+    }
+}
+
+public struct LiveSection: Identifiable, Sendable {
+    public let id: String
+    public let title: String
+    public let region: String?
+    public let quality: String?
+    public let count: Int
+    private let key: String
+
+    fileprivate init(_ raw: String, count: Int) {
+        let label = ProviderLabel(raw, category: true)
+        id = raw
+        title = label.title
+        region = label.region
+        quality = label.quality
+        self.count = count
+        key = ProviderLabel.folded(raw)
+    }
+
+    public func matches(_ query: String) -> Bool {
+        query.isEmpty || ProviderLabel.folded(query).split(whereSeparator: \.isWhitespace).allSatisfy { key.contains($0) }
+    }
+}
+
 public struct LiveStation: Identifiable, Sendable {
     public let id: String
     public let number: String
     public let name: String
+    public let displayName: String
+    public let region: String?
+    public let location: String?
+    public let quality: String?
     public let group: String
     public let logo: URL?
     let guideID: String?
@@ -92,11 +173,16 @@ public struct LiveStation: Identifiable, Sendable {
         self.id = id
         self.number = number
         self.name = name
+        let label = ProviderLabel(name)
+        displayName = label.title
+        region = label.region
+        location = label.location
+        quality = label.quality
         self.group = group.flatMap { $0.isEmpty ? nil : $0 } ?? "Other"
         self.logo = logo.flatMap(LiveSource.webURL)
         self.guideID = guideID
         self.playlistURL = playlistURL
-        self.key = "\(name) \(number) \(self.group)".lowercased()
+        self.key = ProviderLabel.folded("\(name) \(number) \(self.group)")
     }
 }
 
@@ -110,20 +196,30 @@ public struct LiveProgramme: Sendable, Equatable {
 public struct LiveCatalogue: Sendable {
     public let stations: [LiveStation]
     public let groups: [String]
+    public let sections: [LiveSection]
+    /// Some providers use one flag or logo for several hundred different feeds.
+    public let sharedLogos: Set<URL>
     public let guide: LiveGuide
     public let source: LiveSource
 
     init(stations: [LiveStation], source: LiveSource, guide: LiveGuide) throws {
         guard !stations.isEmpty else { throw LiveError.empty }
         self.stations = stations
-        self.groups = Set(stations.map(\.group)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        var counts: [String: Int] = [:], logos: [URL: Int] = [:]
+        for s in stations {
+            counts[s.group, default: 0] += 1
+            if let logo = s.logo { logos[logo, default: 0] += 1 }
+        }
+        sharedLogos = Set(logos.compactMap { $0.value >= 5 ? $0.key : nil })
+        self.groups = counts.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        self.sections = groups.map { LiveSection($0, count: counts[$0] ?? 0) }
         self.guide = guide
         self.source = source
     }
 
     /// Return an inexpensive array of offsets, so SwiftUI never copies thousands of rows per keystroke.
     @concurrent public func matching(_ query: String, group: String?, favourites: Set<String>?) async throws -> [Int] {
-        let words = query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        let words = ProviderLabel.folded(query).split(whereSeparator: \.isWhitespace).map(String.init)
         return try stations.indices.filter { i in
             if i.isMultiple(of: 512) { try Task.checkCancellation() }
             let s = stations[i]
@@ -164,9 +260,10 @@ public struct LiveCatalogue: Sendable {
         var ids = Set<String>(), result: [LiveStation] = []
         try stationBatches(data) { rows in
             for case let row as [String: Any] in rows {
-                guard let id = scalar(row["stream_id"]), UInt64(id) != nil, ids.insert(id).inserted else { continue }
+                guard let id = scalar(row["stream_id"]), UInt64(id) != nil else { continue }
                 let group = scalar(row["category_id"]) ?? (row["category_ids"] as? [Any])?.first.flatMap(scalar)
                 let name = (row["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !ProviderLabel.divider(name ?? ""), ids.insert(id).inserted else { continue }
                 result.append(.init(id: id, number: scalar(row["num"]) ?? id, name: name.flatMap { $0.isEmpty ? nil : $0 } ?? "Station \(id)",
                                     group: group.map { groups[$0] ?? "Category \($0)" }, logo: row["stream_icon"] as? String))
             }
@@ -254,6 +351,7 @@ public struct LiveCatalogue: Sendable {
                 guard let candidate = URL(string: line, relativeTo: base)?.absoluteString, let url = LiveSource.webURL(candidate) else { continue }
                 let number = attributes["tvg-chno"] ?? String(result.count + 1)
                 let display = name.isEmpty ? (attributes["tvg-name"] ?? "Station \(number)") : name
+                guard !ProviderLabel.divider(display) else { continue }
                 let guideID = attributes["tvg-id"].flatMap { $0.isEmpty ? nil : $0 } ?? display
                 // Never use a playlist URL as the persisted favourite key.
                 var id = "\(guideID)·\(display)"
@@ -317,5 +415,41 @@ public enum LiveNetwork {
         } catch let error as LiveError { throw error }
         catch let error as URLError { try Task.checkCancellation(); throw failure(error) }
         catch { try Task.checkCancellation(); throw LiveError.network }
+    }
+}
+
+/// Only collapse within a single provider group and market. The selected feed
+/// keeps its own ID, guide, watch action and favourite. Search narrows feeds first.
+public struct LiveDirectory: Sendable {
+    public var rows: [Int] = []
+    public var feeds: [Int: [Int]] = [:]
+    public init() {}
+}
+
+extension LiveCatalogue {
+    private struct Market: Hashable {
+        let name: String
+        let region: String?
+        let location: String?
+        let group: String
+    }
+
+    @concurrent public func directory(_ matches: [Int]) async throws -> LiveDirectory {
+        var result = LiveDirectory()
+        var first = [Market: Int]()
+        result.rows.reserveCapacity(matches.count)
+        for (index, i) in matches.enumerated() where stations.indices.contains(i) {
+            if index.isMultiple(of: 512) { try Task.checkCancellation() }
+            let station = stations[i]
+            let market = Market(name: station.displayName.lowercased(), region: station.region,
+                                location: station.location?.lowercased(), group: station.group)
+            if let leading = first[market] {
+                result.feeds[leading, default: [leading]].append(i)
+            } else {
+                first[market] = i
+                result.rows.append(i)
+            }
+        }
+        return result
     }
 }

@@ -131,6 +131,13 @@ public struct MediaStream: Codable, Hashable, Sendable, Identifiable {
     public var selected: Bool
     public var forced: Bool
 
+    /// A track discovered at playback time when the catalogue carries no track list.
+    public init(id: Int, kind: Kind, label: String, codec: String?, selected: Bool) {
+        self.id = id; self.kind = kind; self.displayTitle = label
+        self.codec = codec; self.selected = selected
+        doviPresent = false; forced = false
+    }
+
     enum CodingKeys: String, CodingKey {
         case id, index, codec, key, language, languageTag, title, displayTitle, extendedDisplayTitle
         case channels, width, height, bitrate, frameRate, colorTrc, selected, forced
@@ -386,6 +393,8 @@ public struct MediaItem: Codable, Hashable, Sendable, Identifiable {
     public var playlistItemID: Int?
     public var playlistType: String?
     public var guids: [ExternalID]
+    /// Set by providers that already have the series metadata when building an episode.
+    public var seriesGuids: [ExternalID]?
     public var genres: [Tag]
     public var directors: [Tag]
     public var writers: [Tag]

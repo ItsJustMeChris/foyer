@@ -12,7 +12,7 @@ import { openMenu } from "../ui/menu.tsx";
 import { download } from "./channel-editor.tsx";
 
 const Row = ({ title, detail, children }: { title: string; detail?: ReactNode; children?: ReactNode }) => <div className="row"><div><b>{title}</b>{detail && <span>{detail}</span>}</div>{children}</div>;
-const Toggle = ({ name, title, detail }: { name: "intros" | "autoplay" | "mergeCopies"; title: string; detail: string }) => { const on = settings.use()[name]; return <Row title={title} detail={detail}><button role="switch" aria-checked={on} aria-label={title} className="switch" onClick={() => settings.set({ [name]: !on })}><i /></button></Row>; };
+const Toggle = ({ name, title, detail }: { name: "intros" | "useIntroDB" | "autoplay" | "mergeCopies"; title: string; detail: string }) => { const on = settings.use()[name]; return <Row title={title} detail={detail}><button role="switch" aria-checked={on} aria-label={title} className="switch" onClick={() => settings.set({ [name]: !on })}><i /></button></Row>; };
 const Key = ({ name, title, detail, secret = true, placeholder }: { name: "traktClientID" | "tmdbKey" | "radarrURL" | "radarrKey" | "region"; title: string; detail?: ReactNode; secret?: boolean; placeholder?: string }) => (
   <Row title={title} detail={detail}><input aria-label={title} type={secret ? "password" : "text"} defaultValue={settings.get()[name]} placeholder={placeholder} autoComplete="off" data-1p-ignore spellCheck={false} onBlur={(e) => { const v = e.target.value.trim(); if (v !== settings.get()[name]) settings.set({ [name]: name === "region" ? v.toUpperCase().slice(0, 2) : v } as Partial<Settings>); }} /></Row>
 );
@@ -38,6 +38,7 @@ export function SettingsPage() {
           {server?.personal && <Row title="Quality" detail="Original plays the file as it is whenever this browser can. Otherwise Plex repackages or converts it."><button className="chip" onClick={(e) => openMenu(e, qualities.map((q) => ({ label: q.label, checked: q.id === s.quality, act: () => settings.set({ quality: q.id }) })))}>{qualities.find((q) => q.id === s.quality)?.label}<Icon name="down" size={14} /></button></Row>}
           <Row title="Subtitle size"><input type="range" aria-label="Subtitle size" min={0.7} max={1.8} step={0.1} value={s.subtitleScale} onChange={(e) => settings.set({ subtitleScale: Number(e.target.value) })} /></Row>
           <Toggle name="autoplay" title="Play the next episode" detail="Counts down when the credits start." />
+          <Toggle name="useIntroDB" title="Find missing intros with TheIntroDB" detail="Shows Skip Intro when a match is found. Sends the film or series ID, episode numbers and runtime to TheIntroDB." />
         </section>
         {server?.personal && <><section><h2>Channels</h2>
           <Toggle name="intros" title="Play channel openings" detail="The first time you enter a channel each visit." />

@@ -1,6 +1,6 @@
 # Live TV
 
-Live TV is available from the Mac sidebar, the web navigation and the sign-in screen. The iPhone target is a standalone Live TV client. Each device or browser connects to one active source. Favourites stay local.
+Live TV is available from the Mac sidebar, the web navigation and the sign-in screen. On iPhone, choose the Live TV tab with or without a Plex or Kino.watch account. Each device or browser connects to one active source. Favourites stay local.
 
 ## Connecting a provider
 
@@ -13,7 +13,7 @@ Live TV is available from the Mac sidebar, the web navigation and the sign-in sc
 
 - The Mac app accepts both HTTP and HTTPS providers. Enter the exact scheme and port your provider gives you. Plain HTTP exposes account details and streams to observers on the network. Foyer uses the system libcurl library for explicitly HTTP Live TV feeds and keeps HTTPS requests on URLSession. It never retries a failed HTTPS connection over HTTP. Playback uses mpv. Choose HLS or MPEG-TS in the source settings. The live player has station switching, audio and subtitle selection. **Go live** opens a fresh connection.
 - The web app uses native HLS where available, hls.js otherwise, and mpegts.js for compatible MPEG-TS sources. The browser needs to support the stream's codecs. There is no IPTV transcoder. Seeking and start-over depend on the available live buffer. On desktop, select a programme in **Guide** to preview its details or use the station name to tune in.
-- The standalone iPhone app permits user-supplied HTTP and HTTPS servers and uses AVPlayer. To accommodate arbitrary provider and CDN hostnames, its network exception applies to the whole Live TV target. Choose a provider that supplies Apple-compatible HLS. A physical phone needs a reachable server, and localhost on the phone refers to the phone itself.
+- The iPhone app permits user-supplied HTTP and HTTPS servers and uses AVPlayer. To accommodate arbitrary provider and CDN hostnames, its network exception applies to the iPhone application. Select HTTPS endpoints whenever available. Choose a provider that supplies Apple-compatible HLS. A physical phone needs a reachable server, and localhost on the phone refers to the phone itself.
 
 ### Where the connection lives
 
@@ -31,7 +31,7 @@ xcodegen generate
 xcodebuild -scheme FoyerLive -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build build
 ```
 
-Open `ios/FoyerLive.xcodeproj` to select a simulator or configure your Apple development team for a physical iPhone. The project uses the same Swift catalogue and guide sources as the Mac app.
+Open `ios/FoyerLive.xcodeproj` to select a simulator or configure your Apple development team for a physical iPhone. The project depends on the local FoyerKit package and shares its Plex, Kino, channel and IPTV implementations with Mac.
 
 ## Try the local demo
 
@@ -78,3 +78,18 @@ The heavy check generates about 86 MiB of JSON before gzip, including nested met
 - Xtream live imports read the provider's catalogue once per connection or refresh. Foyer requests short schedules only for stations in view, with up to four provider requests in flight per source and a bounded cache. Tuning starts when you pick a station. Artwork and guide previews do not open additional live video streams.
 - The web server processes each catalogue in a worker, caps input size at 96 MiB after decompression, and allows up to 150,000 distinct live stations and 5,000 groups. The UI uses 64-station pages and renders just the visible rows plus a small margin. The server permits up to eight active sessions and two concurrent imports. It retains up to 12 XMLTV programmes per station in the next 12 hours, with a total cap of 240,000.
 - The native apps filter off the main thread and lazily build station rows. They accept up to 96 MiB of Xtream data, 64 MiB of M3U and 192 MiB of XMLTV. Native XMLTV parsing retains up to 16 entries per station in the next eight hours.
+
+## Browsing large provider lineups
+
+Use the category browser to search a group or narrow by region. The station search also accepts city names, channel numbers and quality labels. Foyer keeps the original stream ID when it separates a provider prefix, bracketed market or quality suffix from a station name. A decorative separator surrounded by repeated hash marks is excluded from the lineup.
+
+On Mac, pin categories for quick access and use the **Feed** menu to choose another version of a station in the same group and market. The layout menu offers a grid and **Show each feed separately**. Selecting a different feed uses its own schedule, station number and favourite. Missing programme artwork leaves room for more stations. On web, duplicate feeds have separate numbers. On iPhone, the category browser and search work from the Live TV screen.
+
+To test with repeated logos, mixed-quality streams, decorative labels and sparse schedules, start a second local provider after preparing the demo media.
+
+```sh
+cd demo
+VARIED=1 PORT=32504 npm run iptv
+```
+
+The fixture has 52,000 entries across 932 categories, including one separator. In the web development setup above, open [the varied lineup](http://127.0.0.1:5199/live?varied) and choose **Explore 932 groups**. An existing connection stays active until you disconnect it or replace the source. The same test source is available on Mac and the iPhone simulator at `http://127.0.0.1:32504` using `demo` for both login fields. Search for `US metro` in categories and `Boston` in stations.

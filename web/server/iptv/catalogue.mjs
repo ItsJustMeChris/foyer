@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 import { setMaxListeners } from "node:events";
 import { attr, artwork, shortGuide, shortGuideCache, xmlGuide } from "./guide.mjs";
 import { address, chunks, Failure, invalid, open, text, unavailable } from "./network.mjs";
+import { display, fold, searchable } from "./labels.mjs";
 
 const key = (...fields) => createHash("sha256").update(JSON.stringify(fields)).digest("hex").slice(0, 20);
 const clean = (s, length = 256) => typeof s === "string" || typeof s === "number" ? String(s).trim().slice(0, length) : "";
-const fold = (s) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 const seconds = () => Math.floor(Date.now() / 1000);
 const json = async (url, signal, limit) => {
   const raw = await text(await open(url, signal), limit);
@@ -91,7 +91,7 @@ async function xtream(config, base, signal, add) {
 // Parse lines incrementally. Relative URLs resolve against the final playlist location.
 async function m3u(config, base, signal, add) {
   const playlist = await open(base, signal);
-  const channels = new Map(), ids = new Set(), decoder = new TextDecoder();
+  const channels = new Map(), ids = new Map(), decoder = new TextDecoder();
   let current, buffer = "";
   for await (const part of chunks(playlist, 96 << 20)) {
     buffer += decoder.decode(part, { stream: true });
@@ -123,8 +123,14 @@ async function m3u(config, base, signal, add) {
       const path = new URL(stream).pathname;
       const format = /\.(?:ts|mts|m2ts)$/i.test(path) ? "ts" : /\.(?:mp4|mov|webm|m4a|mp3|aac)$/i.test(path) ? "file" : "hls";
       let id = key(row.tvg || row.name, row.group, path.split("/").pop());
-      if (ids.has(id)) id = key(id, stream);
-      ids.add(id);
+      // Distinct playlist rows can carry the exact same name and URL. Preserve
+      // the established IDs for the first two and keep later copies selectable.
+      if (ids.has(id)) {
+        const alternate = key(id, stream);
+        const index = ids.get(alternate) ?? 0;
+        ids.set(alternate, index + 1);
+        id = index === 0 ? alternate : key(alternate, index);
+      } else ids.set(id, 1);
       if (row.tvg) channels.set(id, row.tvg);
       add({ ...row, id, stream, format, groupId: row.group && key(row.group) });
     }
@@ -139,6 +145,21 @@ async function m3u(config, base, signal, add) {
   };
 }
 
+// Count copies across the full lineup so ordinals stay stable across pages,
+// favourites and filtered searches. Different broadcast markets stay distinct.
+function numberVariants(rows) {
+  const sets = new Map();
+  for (const row of rows) {
+    const id = JSON.stringify([row.groupId, row.region, row.label.toLowerCase(), row.location?.toLowerCase()]);
+    if (!sets.has(id)) sets.set(id, []);
+    sets.get(id).push(row);
+  }
+  for (const set of sets.values()) {
+    if (set.length < 2) continue;
+    set.forEach((row, i) => { row.variantIndex = i + 1; row.variantCount = set.length; });
+  }
+}
+
 function checkIds(ids, limit) {
   if (!Array.isArray(ids) || ids.length > limit || ids.some((id) => typeof id !== "string" || id.length > 64)) throw invalid();
 }
@@ -148,6 +169,8 @@ export async function catalogue(config, signal) {
   const rows = [], stations = new Map(), groups = new Map();
   function add(row) {
     if (stations.has(row.id)) return;
+    const fields = display(row.name, true);
+    if (!fields) return;
     if (rows.length >= 150_000) throw new Failure(413, "Use a playlist with up to 150,000 live stations.");
     row.group ||= "Other";
     row.groupId ||= "_";
@@ -155,34 +178,51 @@ export async function catalogue(config, signal) {
     const id = row.groupId;
     if (!groups.has(id)) {
       if (groups.size >= 5_000) throw new Failure(413, "Use a playlist with fewer groups.");
-      groups.set(id, { id, name: row.group, count: 0 });
+      const { label, region, quality } = display(row.group);
+      groups.set(id, { id, name: row.group, count: 0, label, region, quality });
     }
-    groups.get(id).count++;
-    row.search = fold(row.number + " " + row.name + " " + row.group);
+    const parent = groups.get(id);
+    parent.count++;
+    row.label = fields.label;
+    row.location = fields.location;
+    row.region = parent.region || fields.region;
+    row.quality = fields.quality || parent.quality;
+    row.groupLabel = parent.label;
+    row.search = searchable(row.name) + " " + fold(row.number);
     rows.push(row);
     stations.set(row.id, row);
   }
   const provider = await (config.kind === "m3u" ? m3u : xtream)(config, address(config.url), signal, add);
   if (!rows.length) throw new Failure(422, "No playable live stations found. Check this source.");
+  numberVariants(rows);
   const source = { id: provider.id, kind: config.kind, name: clean(config.name, 80) || "Live TV",
     count: rows.length, groups: Array.from(groups.values()), guide: provider.guide };
 
+  // One search entry per group keeps repeated provider text out of the station index.
+  const groupSearch = new Map();
+  for (const group of groups.values()) groupSearch.set(group.id, searchable(group.name) + " " + (group.region || "").toLowerCase());
+
   // Cache only the latest search index. Successive pages are slices, never a full transfer.
   let last, matches;
-  function page({ q = "", group = "", ids, offset = 0, limit = 60 }) {
+  function page({ q = "", group = "", region = "", ids, offset = 0, limit = 60 }) {
     if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 200 ||
-        typeof q !== "string" || q.length > 256 || typeof group !== "string" || group.length > 64) throw invalid();
-    const query = fold(q.trim()), key = JSON.stringify([group, query]);
+        typeof q !== "string" || q.length > 256 || typeof group !== "string" || group.length > 64 ||
+        typeof region !== "string" || region.length > 16) throw invalid();
+    const query = fold(q), key = JSON.stringify([group, region, query]);
     let found;
-    if (ids && !query && !group && ids.length === 1) {
+    if (ids && !query && !group && !region && ids.length === 1) {
       checkIds(ids, 1);
       const station = stations.get(ids[0]);
       found = station ? [station] : [];
     } else {
       if (last !== key) {
         last = key;
-        const words = query.split(/\s+/);
-        matches = !group && !query ? rows : rows.filter((r) => (!group || group === r.groupId) && words.every((w) => r.search.includes(w)));
+        const words = query ? query.split(" ") : [];
+        matches = !group && !region && !query ? rows : rows.filter((r) => {
+          if ((group && group !== r.groupId) || (region && region !== r.region)) return false;
+          const groupText = groupSearch.get(r.groupId);
+          return words.every((word) => r.search.includes(word) || groupText.includes(word));
+        });
       }
       found = matches;
       if (ids !== undefined) {
@@ -192,7 +232,8 @@ export async function catalogue(config, signal) {
       }
     }
     return { total: found.length, items: found.slice(offset, offset + limit)
-      .map(({ id, number, name, group, logo, format }) => ({ id, number, name, group, logo, format })) };
+      .map(({ id, number, name, group, logo, format, label, region, quality, location, groupLabel, groupId, variantIndex, variantCount }) =>
+        ({ id, number, name, group, logo, format, label, region, quality, location, groupLabel, groupId, variantIndex, variantCount })) };
   }
 
   async function schedule({ ids }, signal) {

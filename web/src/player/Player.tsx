@@ -11,6 +11,7 @@ import { notify } from "../state/store.ts";
 import { Failure, Loading, Picture } from "../ui/cards.tsx";
 import { Icon, type IconName } from "../ui/icons.tsx";
 import { closeMenu, openMenu } from "../ui/menu.tsx";
+import { activeMarker, fetchIntros, hasIntro, introURL } from "./introdb.ts";
 import { attach, type Cue, firstMethod, isText, type Method, methodName, qualities, type Quality, type Request, streams } from "./source.ts";
 import "../styles/player.css";
 
@@ -30,6 +31,24 @@ export default function Player() {
 const clock = (s: number) => { const t = Math.max(0, Math.floor(s)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60; return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(t % 60).padStart(2, "0")}`; };
 interface Plan { method: Method; quality: Quality; audio?: number; burn: boolean; start: number; session: string }
 const newSession = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(36)).join("");
+
+function useIntros(server: MediaProvider, item: Item, duration: number | undefined, enabled: boolean) {
+  const { index } = useLibrary(), key = item.grandparentRatingKey;
+  const known = enabled ? introURL(item, key ? index.get(key) : undefined, duration) : undefined;
+  const lookup = enabled && !known && !hasIntro(item) && !!server.personal && item.type === "episode" &&
+    !!key && item.parentIndex != null && item.index != null;
+  const series = useQuery({
+    queryKey: ["introdb", "series", server.id, key], enabled: lookup,
+    queryFn: () => server.item(key!), staleTime: 6 * 3600_000, retry: false,
+  });
+  const url = known ?? (lookup ? introURL(item, series.data, duration) : undefined);
+  const result = useQuery({
+    queryKey: ["introdb", url], enabled: !!url, retry: false,
+    queryFn: ({ signal }) => fetchIntros(url!, signal),
+    staleTime: (q) => q.state.data?.length ? 6 * 3600_000 : 600_000,
+  });
+  return url ? result.data ?? [] : [];
+}
 
 function Screen({ item, asked, version, copies, server, stage, leave }: { item: Item; /** What was asked for, which may be a copy in another library. */ asked: Item; version: number; copies: Copy[]; server: MediaProvider; stage: RefObject<HTMLDivElement | null>; leave: () => void }) {
   const [params] = useSearchParams(), go = useNavigate(), video = useRef<HTMLVideoElement>(null), prefs = settings.use();
@@ -107,28 +126,57 @@ function Screen({ item, asked, version, copies, server, stage, leave }: { item: 
   const chooseQuality = (quality: Quality) => { settings.set({ quality }); again({ quality, method: firstMethod(media, part, quality, audio, plan.burn) }); };
   const chooseCopy = (c: Copy) => go(`/play/${asked.ratingKey}?${new URLSearchParams({ copy: c.id, start: String(video.current?.currentTime ?? 0), ...(playlist && { playlist }) })}`, { replace: true });
   const chooseSpeed = (s: number) => { video.current!.playbackRate = s; setSpeed(s); };
-  const fullscreen = useCallback(() => {
-    if (document.fullscreenElement) return void document.exitFullscreen();
-    const v = video.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void };
-    stage.current?.requestFullscreen ? void stage.current.requestFullscreen() : v.webkitEnterFullscreen?.(); // iPhones only allow the video itself.
+  const fullscreen = useCallback(async () => {
+    try {
+      if (document.fullscreenElement) return await document.exitFullscreen();
+      const v = video.current as HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+      if (stage.current?.requestFullscreen) await stage.current.requestFullscreen();
+      else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+      else notify("This browser doesn’t support full screen.");
+    } catch { notify("Couldn’t change full screen for this video."); }
   }, [stage]);
+  const [pinned, setPinned] = useState(false);
+  const pin = useCallback(async () => {
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else if (video.current && document.pictureInPictureEnabled) await video.current.requestPictureInPicture();
+      else notify("This browser doesn’t support picture in picture.");
+    } catch { notify("Picture in picture isn’t available for this video."); }
+  }, []);
+  useEffect(() => {
+    const v = video.current!;
+    const update = () => setPinned(document.pictureInPictureElement === v);
+    v.addEventListener("enterpictureinpicture", update); v.addEventListener("leavepictureinpicture", update);
+    return () => { v.removeEventListener("enterpictureinpicture", update); v.removeEventListener("leavepictureinpicture", update); };
+  }, []);
   useEffect(() => { const on = () => setFull(!!document.fullscreenElement); on(); document.addEventListener("fullscreenchange", on); return () => document.removeEventListener("fullscreenchange", on); }, []);
   useEffect(() => { video.current!.volume = prefs.volume; }, [prefs.volume]);
+
+  // A double click changes the window without toggling the transport twice.
+  const clickTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(clickTimer.current), []);
 
   // ---- Controls that hide ----
   const sleep = useRef<ReturnType<typeof setTimeout>>(undefined);
   const wake = useCallback(() => { setAwake(true); clearTimeout(sleep.current); sleep.current = setTimeout(() => setAwake(false), 2800); }, []);
   useEffect(() => { wake(); return () => clearTimeout(sleep.current); }, [wake, paused]);
   const shown = awake || paused || !!error;
+  const intros = useIntros(server, item, media.duration ?? item.duration ?? Math.round(length * 1000), prefs.useIntroDB);
+  const ms = time * 1000, credits = item.Marker?.findLast((m) => m.type === "credits");
+  const ending = !!next && !stay && length > 60 && ms >= (credits?.startTimeOffset ?? length * 1000 - 20_000);
+  const marker = !error && !waiting && !ending ? activeMarker(item, intros, ms, Math.round(length * 1000)) : undefined;
 
   const keys = useRef<(e: KeyboardEvent) => void>(undefined);
   keys.current = (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
     const v = video.current!, k = e.key.length === 1 ? e.key.toLowerCase() : e.key, onControl = (e.target as HTMLElement).closest("button, input");
+    if (e.repeat && ["p", "f", "k", " ", "Escape", "Enter"].includes(k)) return;
     const act: Record<string, () => void> = {
       k: toggle, ArrowLeft: () => skip(-10), ArrowRight: () => skip(10), j: () => skip(-10), l: () => skip(10), ArrowUp: () => settings.set({ volume: Math.min(1, prefs.volume + 0.05) }), ArrowDown: () => settings.set({ volume: Math.max(0, prefs.volume - 0.05) }),
-      m: () => { v.muted = !v.muted; }, f: fullscreen, c: () => chooseSub(sub ? undefined : lastSub.current), n: playNext, i: () => setStats((s) => !s), ">": () => chooseSpeed(Math.min(3, speed + 0.25)), "<": () => chooseSpeed(Math.max(0.5, speed - 0.25)), Escape: leave,
-      ...(onControl ? {} : { " ": toggle }), ...Object.fromEntries(Array.from({ length: 10 }, (_, n) => [String(n), () => seek((length * n) / 10)])),
+      m: () => { v.muted = !v.muted; }, f: fullscreen, p: pin, c: () => chooseSub(sub ? undefined : lastSub.current), n: playNext, i: () => setStats((s) => !s), ">": () => chooseSpeed(Math.min(3, speed + 0.25)), "<": () => chooseSpeed(Math.max(0.5, speed - 0.25)), Escape: full ? fullscreen : leave,
+      ...(onControl ? {} : { " ": toggle }),
+      ...(!onControl && !e.repeat && marker?.type === "intro" ? { Enter: () => seek(marker.endTimeOffset / 1000) } : {}),
+      ...Object.fromEntries(Array.from({ length: 10 }, (_, n) => [String(n), () => seek((length * n) / 10)])),
     };
     if (act[k]) { e.preventDefault(); act[k]!(); }
     wake();
@@ -145,24 +193,27 @@ function Screen({ item, asked, version, copies, server, stage, leave }: { item: 
   }, [item, next, playNext, seek, skip, toggle, server]);
 
   // ---- What's on screen ----
-  const ms = time * 1000, marker = item.Marker?.find((m) => ms >= m.startTimeOffset && ms < m.endTimeOffset - 1000), credits = item.Marker?.findLast((m) => m.type === "credits");
-  const ending = !!next && !stay && length > 60 && ms >= (credits?.startTimeOffset ?? length * 1000 - 20_000);
   const cue = cues.filter((c) => time >= c.start && time < c.end), chapter = item.Chapter?.findLast((c) => ms >= c.startTimeOffset);
   const v = video.current;
   return (
     <div className="screen" data-idle={!shown} onPointerMove={(e) => e.pointerType === "mouse" && wake()} onPointerDown={wake}>
-      <video ref={video} playsInline autoPlay={false} onClick={(e) => { if ((e.nativeEvent as globalThis.PointerEvent).pointerType === "touch") return; toggle(); }} onDoubleClick={fullscreen}
-        onTimeUpdate={(e) => { if (e.currentTarget.currentTime) setTime(e.currentTarget.currentTime); }} onDurationChange={(e) => { const d = e.currentTarget.duration; if (Number.isFinite(d) && d > 1) setLength(d); }}
+      <video ref={video} playsInline autoPlay={false} onClick={(e) => {
+        if ((e.nativeEvent as globalThis.PointerEvent).pointerType === "touch") return;
+        clearTimeout(clickTimer.current);
+        if (e.detail < 2) clickTimer.current = setTimeout(toggle, 260);
+      }} onDoubleClick={() => { clearTimeout(clickTimer.current); void fullscreen(); }}
+      onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)} onDurationChange={(e) => { const d = e.currentTarget.duration; if (Number.isFinite(d) && d > 1) setLength(d); }}
         onPlay={() => setPaused(false)} onPause={() => setPaused(true)} onWaiting={() => setWaiting(true)} onPlaying={(e) => { setWaiting(false); e.currentTarget.playbackRate = speed; }} onCanPlay={() => setWaiting(false)} onVolumeChange={wake}
         onEnded={() => (next && prefs.autoplay ? playNext() : leave())} />
       {cue.length > 0 && <div className="subtitles" data-lift={shown} style={{ "--scale": prefs.subtitleScale } as CSSProperties}>{cue.map((c, i) => <p key={i}><Styled text={c.text} /></p>)}</div>}
       {waiting && !error && <Loading />}
-      {error && <div className="problem"><h2>This won't play</h2><p>{error}</p><div className="actions"><button className="button primary" onClick={() => again({ method: server.transcode ? firstMethod(media, part, plan.quality, audio, plan.burn) : plan.method })}>Try again</button>{plan.quality === "original" && <button className="button quiet" onClick={() => chooseQuality("1080")}>Convert to 1080p</button>}<button className="button quiet" onClick={leave}>Close</button></div></div>}
+      {error && <div className="problem"><h2>This won't play</h2><p>{error}</p><div className="actions"><button className="button primary" onClick={() => again({ method: server.transcode ? firstMethod(media, part, plan.quality, audio, plan.burn) : plan.method })}>Try again</button>{server.transcode && plan.quality === "original" && <button className="button quiet" onClick={() => chooseQuality("1080")}>Convert to 1080p</button>}<button className="button quiet" onClick={leave}>Close</button></div></div>}
 
       <header className="top"><button className="icon-button" aria-label="Close player" onClick={leave}><Icon name="left" size={24} /></button><div><b>{displayTitle(item)}</b><span>{item.type === "episode" ? subtitle(item) : item.year}</span></div></header>
       {stats && v && <Stats video={v} method={plan.method} source={mediaSummary(media)} container={part.container} />}
       {ending ? <UpNext item={next} auto={prefs.autoplay && !paused} play={playNext} cancel={() => setStay(true)} />
-        : marker && marker.type !== "commercial" && <button className="button primary skip" onClick={() => (marker.final && next ? playNext() : seek(marker.endTimeOffset / 1000))}>{marker.type === "intro" ? "Skip intro" : "Skip credits"}</button>}
+        : marker?.type === "intro" ? <SkipIntro elapsed={(ms - marker.startTimeOffset) / (marker.endTimeOffset - marker.startTimeOffset)} end={marker.endTimeOffset / 1000} seek={seek} />
+        : marker?.type === "credits" && <button className="button primary skip" onClick={() => (marker.final && next ? playNext() : seek(marker.endTimeOffset / 1000))}>Skip credits</button>}
 
       <footer className="controls">
         <Scrubber time={time} length={length} video={v} item={item} seek={seek} thumb={server.transcode && part.indexes?.includes("sd") ? (at) => server.transcode!.thumbnail(part.id, at) : undefined} />
@@ -175,7 +226,7 @@ function Screen({ item, asked, version, copies, server, stage, leave }: { item: 
           <button className="icon-button" aria-label="Audio and subtitles" title="Audio and subtitles" data-on={!!sub} onClick={(e) => openMenu(e, [audios.length > 0 && { heading: "Audio" }, ...audios.map((s) => ({ label: streamLabel(s), checked: s.id === audio?.id, act: () => chooseAudio(s) })), "divider", { heading: "Subtitles" }, { label: "Off", checked: !sub, act: () => chooseSub() }, ...subs.map((s) => ({ label: streamLabel(s), checked: s.id === sub?.id, act: () => chooseSub(s) }))])}><Icon name="captions" /></button>
           <button className="icon-button" aria-label="Quality and speed" title="Quality and speed" onClick={(e) => openMenu(e, [...(copies.length > 1 ? [{ heading: "Version" }, ...copies.map((c) => ({ label: copyName(c), hint: copyDetail(c), checked: c.item.ratingKey === item.ratingKey && c.version === version, act: () => chooseCopy(c) })), "divider" as const] : []), ...(server.transcode ? [{ heading: "Quality" }, ...qualities.map((q) => ({ label: q.label, checked: q.id === plan.quality, act: () => chooseQuality(q.id) })), "divider" as const] : []), { heading: "Speed" }, ...[0.75, 1, 1.25, 1.5, 2].map((s) => ({ label: s === 1 ? "Normal" : `${s}×`, checked: s === speed, act: () => chooseSpeed(s) })), "divider", { label: "Playback details", checked: stats, act: () => setStats(!stats) }])}><Icon name="gauge" /></button>
           <AirPlay video={v} />
-          {document.pictureInPictureEnabled && <Control icon="pip" label="Picture in picture" act={() => void (document.pictureInPictureElement ? document.exitPictureInPicture() : v?.requestPictureInPicture())?.catch(() => notify("Picture in picture isn't available for this video."))} />}
+          {document.pictureInPictureEnabled && <button className="icon-button" aria-label="Picture in picture" aria-keyshortcuts="P" aria-pressed={pinned} data-on={pinned} title={pinned ? "Return to player (P)" : "Picture in picture (P)"} onClick={pin}><Icon name="pip" size={22} /></button>}
           <Control icon={full ? "unfull" : "full"} label={full ? "Leave full screen" : "Full screen"} act={fullscreen} />
         </div>
       </footer>
@@ -184,6 +235,20 @@ function Screen({ item, asked, version, copies, server, stage, leave }: { item: 
 }
 
 const Control = ({ icon, label, act, size = 22 }: { icon: IconName; label: string; act: () => void; size?: number }) => <button className="icon-button" aria-label={label} title={label} onClick={act}><Icon name={icon} size={size} /></button>;
+
+function SkipIntro({ elapsed, end, seek }: { elapsed: number; end: number; seek: (seconds: number) => void }) {
+  return (
+    <button className="button primary skip skip-intro" aria-keyshortcuts="Enter" title={"Skip to " + clock(end) + " (Enter)"} onClick={() => seek(end)}>
+      <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
+        <circle cx="13" cy="13" r="11.5" opacity=".16" />
+        <circle cx="13" cy="13" r="11.5" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - elapsed} strokeLinecap="round" transform="rotate(-90 13 13)" />
+        <path d="M9 8.9Q9 8 10 8.5L15.6 12.3Q16.5 13 15.6 13.7L10 17.5Q9 18 9 17.1Z" fill="currentColor" stroke="none" />
+        <path d="M17 9v8" strokeLinecap="round" />
+      </svg>
+      Skip Intro
+    </button>
+  );
+}
 
 /** Safari only. */
 function AirPlay({ video }: { video: HTMLVideoElement | null }) {

@@ -23,6 +23,8 @@ export interface Item {
   librarySectionID?: number | string; librarySectionTitle?: string; editionTitle?: string;
   /** Worked out by Foyer when it indexes the library. Never sent by the server. */
   quality?: Quality;
+  /** When a provider already has the parent series metadata, keep its IDs separate from the episode's. */
+  seriesGuids?: { id: string }[];
   Guid?: { id: string }[]; Genre?: Tag[]; Director?: Tag[]; Writer?: Tag[]; Role?: Tag[]; Media?: Media[]; Chapter?: Chapter[]; Marker?: Marker[];
   Image?: { type: string; url: string }[]; UltraBlurColors?: Colors; Extras?: { Metadata?: Item[] }; OnDeck?: { Metadata?: Item[] | Item };
 }

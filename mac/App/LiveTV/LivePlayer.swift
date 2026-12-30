@@ -169,7 +169,7 @@ struct LivePlayerWindow: View {
                                         drawer = false
                                     } label: {
                                         VStack(alignment: .leading, spacing: 3) {
-                                            Text("\(station.number)   \(station.name)").bold()
+                                            Text([station.number, station.displayName, station.location, station.quality].compactMap { $0 }.joined(separator: "  ·  ")).bold()
                                             Text(listings.first(where: { $0.start <= now })?.title ?? station.group)
                                                 .foregroundStyle(.secondary)
                                         }.lineLimit(1).padding(8).frame(maxWidth: .infinity, alignment: .leading)
@@ -191,7 +191,7 @@ struct LivePlayerWindow: View {
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Image(systemName: "antenna.radiowaves.left.and.right").foregroundStyle(.red)
-                Text("\(station.number)   \(station.name)").font(.title3.bold())
+                Text([station.number, station.displayName, station.location, station.quality].compactMap { $0 }.joined(separator: "  ·  ")).font(.title3.bold())
                 if let catalogue = store.catalogue {
                     TVListing(station: station, guide: catalogue.guide) { listings, now in
                         Text(listings.first(where: { $0.start <= now }).map { "·   " + $0.title } ?? "")

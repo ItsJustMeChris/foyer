@@ -1,6 +1,6 @@
 # Foyer
 
-Foyer plays films, series and live TV on Mac and the web. For films and series, sign in with Plex or [configure Kino.watch](#kinowatch). Emby and Jellyfin are placeholders. [Live TV](#live-tv) works independently and also has a native iPhone app.
+Foyer plays films, series and live TV on [iPhone](#iphone-app), Mac and the web. For films and series, sign in with Plex or [configure Kino.watch](#kinowatch). [Live TV](#live-tv) works independently. Emby and Jellyfin are placeholders.
 
 ## Live TV
 
@@ -38,6 +38,17 @@ On Mac and web, **Settings → Playback → Find missing intros with TheIntroDB*
 
 In the Mac player, **P** pins the window on top and **F** toggles full screen. Double-click the picture to toggle full screen. The pin returns when you exit. Minimize keeps the video playing. Use the arrow keys and Return in the player panels, and Escape to go back or dismiss them. In the web player, **P** opens picture in picture on supported browsers.
 
+## iPhone app
+
+Select Home to connect Plex or Kino.watch. Choose Live TV to watch an existing IPTV source without signing into a library. The app keeps the original Live TV bundle identifier, source Keychain item and favourites. Your film account uses separate device-only Keychain entries.
+
+- Home combines featured titles, Continue Watching, Channels and library shelves. The account button opens Settings, including profile and server selection, copy preferences, playback quality and list connections.
+- Library includes section browsing, sorting and filters, collections, playlists and a Plex watchlist when available. Search finds films, series and matching stations.
+- On a title, choose a version or season. Playback supports resume, chapters, audio and subtitle options, skip markers, playback speed, next episode, AirPlay and picture in picture on supported devices.
+- The iPhone uses AVPlayer. Plex can repackage or convert incompatible media to HLS. Kino and Live TV need a stream the phone can decode. The Mac mpv player and its desktop-specific settings remain on Mac.
+
+Build with XcodeGen and Xcode for iOS 26 or later. Follow the [iPhone build steps](docs/live-tv.md#build-the-iphone-app). For simulator UI tests start both local demo servers, then run the FoyerLive scheme’s tests. Debug builds support `--demo` for the local film library and `--live-demo` for the local station catalogue. No accounts are needed for those tests.
+
 ## Mac app
 
 Needs macOS 26, Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
@@ -72,7 +83,7 @@ Every built-in channel has its own opening, drawn by Foyer. The streaming servic
 ## Layout
 
     mac/      Mac app (App/) and its library (FoyerKit/)
-    ios/      Native Live TV app for iPhone, sharing the Swift catalogue and guide
+    ios/      Native iPhone app with the shared FoyerKit package and AVPlayer
     web/      Web app (src/) and the small server that hosts it (server/)
     shared/   Channel presets, and test cases both apps are checked against
     demo/     Local Plex and IPTV test servers with synthetic data

@@ -1,34 +1,54 @@
+import FoyerKit
 import SwiftUI
 import Security
 
 @main
 struct FoyerLiveApp: App {
     @State private var tv = Television()
+    @State private var library = AppModel()
+    @State private var navigation = PhoneRouter()
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                if let library = tv.library {
-                    Browser(library: library)
-                        .id(tv.revision)
-                        .fullScreenCover(item: $tv.playing) { station in
-                            Player(library: library, station: station)
-                        }
-                } else {
-                    Welcome()
-                }
-            }
-            .background(Color.house.ignoresSafeArea())
-            .sheet(isPresented: $tv.showSources) { SourceSheet(source: tv.source) }
-            .environment(tv)
-            .tint(.ivory)
-            .preferredColorScheme(.dark)
-            .task { await tv.restore() }
+            FoyerPhone()
+                .environment(tv)
+                .environment(library)
+                .environment(navigation)
+                .preferredColorScheme(.dark)
+                .tint(.ivory)
+                .task { await library.launch() }
+                .task { await tv.restore() }
         }
     }
 }
 
+struct LiveTab: View {
+    @Environment(Television.self) private var tv
+    var body: some View {
+        @Bindable var tv = tv
+        Group {
+            if let library = tv.library {
+                Browser(library: library)
+                    .id(tv.revision)
+                    .fullScreenCover(item: $tv.playing) { station in
+                        Player(library: library, station: station)
+                    }
+            } else {
+                Welcome()
+            }
+        }
+        .background(Color.house.ignoresSafeArea())
+        .sheet(isPresented: $tv.showSources) { SourceSheet(source: tv.source) }
+    }
+}
+
 extension Color {
+    init(hex: String) {
+        let digits = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        let value = UInt64(digits, radix: 16) ?? 0x0b0b0d
+        self.init(.sRGB, red: Double((value >> 16) & 255) / 255,
+                  green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255)
+    }
     static let house = Color(red: 0.043, green: 0.043, blue: 0.051)
     static let ivory = Color(red: 0.961, green: 0.945, blue: 0.914)
 }
@@ -39,6 +59,7 @@ extension Font {
 @MainActor @Observable
 final class Television {
     var library: LiveCatalogue?
+    var sections: [String: LiveSection] = [:]
     var source = LiveSource()
     var revision = UUID()
     var favourites = Set<String>()
@@ -58,7 +79,8 @@ final class Television {
         let args = ProcessInfo.processInfo.arguments
         if args.contains("--live-demo") {
             demo = true
-            source.address = "http://127.0.0.1:32500"
+            let port = ProcessInfo.processInfo.environment["FOYER_LIVE_DEMO_PORT"].flatMap(UInt16.init) ?? 32500
+            source.address = "http://127.0.0.1:\(port)"
             source.username = "demo"
             source.password = "demo"
             await connect(source, remember: false)
@@ -92,6 +114,7 @@ final class Television {
                 if source.id != next.id { UserDefaults.standard.removeObject(forKey: favouriteKey) }
             }
             source = next
+            sections = Dictionary(uniqueKeysWithValues: loaded.sections.map { ($0.id, $0) })
             favourites = Set(UserDefaults.standard.stringArray(forKey: favouriteKey) ?? [])
             library = loaded
             revision = UUID()
@@ -108,6 +131,7 @@ final class Television {
         favourites = []
         playing = nil
         library = nil
+        sections = [:]
         showSources = false
         error = nil
     }
@@ -120,7 +144,7 @@ final class Television {
 
 // Both playlist and guide URLs may contain credentials. Keep the entire source
 // in a device-only Keychain item and store only station IDs in preferences.
-private enum SourceStore {
+enum SourceStore {
     private static var query: [CFString: Any] {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: "app.foyer.live", kSecAttrAccount: "source"]
     }
@@ -149,7 +173,7 @@ private struct Welcome: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                Image("icon-512").resizable().frame(width: 90, height: 90).accessibilityHidden(true)
+                Image("Doorway").resizable().frame(width: 90, height: 90).accessibilityHidden(true)
                 Text("FOYER").font(.billing(66))
                 if tv.loading {
                     ProgressView("Loading stations…")

@@ -94,7 +94,7 @@ nonisolated final class MPVLayer: CAMetalLayer {
     private func applyEDR(_ on: Bool) { super.wantsExtendedDynamicRangeContent = on }
 }
 
-nonisolated struct MPVTrack: Sendable, Decodable, Identifiable {
+nonisolated struct MPVTrack: Sendable, Identifiable {
     var id: Int
     var type: String
     var title: String?
@@ -103,8 +103,31 @@ nonisolated struct MPVTrack: Sendable, Decodable, Identifiable {
     var external: Bool?
     var externalFilename: String?
     var ffIndex: Int?
-    enum CodingKeys: String, CodingKey {
-        case id, type, title, lang, selected, external, externalFilename = "external-filename", ffIndex = "ff-index"
+    var codec: String?
+
+    // Copy just the fields we use while the property-change event still owns its node.
+    init?(_ node: mpv_node) {
+        guard node.format == MPV_FORMAT_NODE_MAP, let map = node.u.list?.pointee else { return nil }
+        var fields: [String: mpv_node] = [:]
+        for n in 0..<Int(map.num) {
+            if let key = map.keys[n] { fields[String(cString: key)] = map.values[n] }
+        }
+        func string(_ key: String) -> String? {
+            guard let field = fields[key], field.format == MPV_FORMAT_STRING, let raw = field.u.string else { return nil }
+            return String(cString: raw)
+        }
+        func number(_ key: String) -> Int? {
+            guard let field = fields[key], field.format == MPV_FORMAT_INT64 else { return nil }
+            return Int(exactly: field.u.int64)
+        }
+        func flag(_ key: String) -> Bool {
+            guard let field = fields[key], field.format == MPV_FORMAT_FLAG else { return false }
+            return field.u.flag != 0
+        }
+        guard let id = number("id"), let type = string("type") else { return nil }
+        self.id = id; self.type = type
+        lang = string("lang"); title = string("title"); selected = flag("selected"); codec = string("codec")
+        external = flag("external"); externalFilename = string("external-filename"); ffIndex = number("ff-index")
     }
 }
 
@@ -151,7 +174,7 @@ nonisolated final class MPVCore: @unchecked Sendable {
 
         for (name, format) in [("time-pos", MPV_FORMAT_DOUBLE), ("duration", MPV_FORMAT_DOUBLE), ("pause", MPV_FORMAT_FLAG),
                                ("paused-for-cache", MPV_FORMAT_FLAG), ("seeking", MPV_FORMAT_FLAG), ("eof-reached", MPV_FORMAT_FLAG),
-                               ("demuxer-cache-time", MPV_FORMAT_DOUBLE), ("track-list", MPV_FORMAT_NONE), ("dwidth", MPV_FORMAT_INT64)] {
+                               ("demuxer-cache-time", MPV_FORMAT_DOUBLE), ("track-list", MPV_FORMAT_NODE), ("dwidth", MPV_FORMAT_INT64)] {
             mpv_observe_property(mpv, 0, name, format)
         }
         mpv_set_wakeup_callback(mpv, { context in
@@ -236,7 +259,9 @@ nonisolated final class MPVCore: @unchecked Sendable {
             guard let property = event.data?.assumingMemoryBound(to: mpv_event_property.self).pointee else { return }
             let name = String(cString: property.name)
             if name == "track-list" {
-                if let json = string("track-list"), let tracks = try? JSONDecoder().decode([MPVTrack].self, from: Data(json.utf8)) { deliver(.tracks(tracks)) }
+                guard property.format == MPV_FORMAT_NODE, let node = property.data?.assumingMemoryBound(to: mpv_node.self).pointee,
+                      node.format == MPV_FORMAT_NODE_ARRAY, let list = node.u.list?.pointee else { return }
+                deliver(.tracks((0..<Int(list.num)).compactMap { MPVTrack(list.values[$0]) }))
                 return
             }
             guard property.format != MPV_FORMAT_NONE, let data = property.data else { return }

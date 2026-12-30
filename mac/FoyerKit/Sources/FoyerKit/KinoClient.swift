@@ -155,7 +155,11 @@ public actor KinoClient {
         var request = URLRequest(url: api.appending(path: "v1/device/notify").adding([("access_token",token.access)]))
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        #if os(iOS)
+        request.httpBody = Data("title=Foyer&hardware=iPhone&software=iOS".utf8)
+        #else
         request.httpBody = Data("title=Foyer&hardware=Mac&software=macOS".utf8)
+        #endif
         _ = try? await send(request)
     }
 }

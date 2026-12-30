@@ -28,7 +28,7 @@ public struct ClientIdentity: Sendable, Hashable {
             "X-Plex-Version": version,
             "X-Plex-Platform": platform,
             "X-Plex-Platform-Version": platformVersion,
-            "X-Plex-Device": "Mac",
+            "X-Plex-Device": platform == "iOS" ? "iPhone" : "Mac",
             "X-Plex-Device-Name": deviceName,
             "X-Plex-Features": "external-media,indirect-media,hub-style-list",
         ]
@@ -66,7 +66,7 @@ enum HTTP {
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
         } catch let error as URLError where error.code == .appTransportSecurityRequiresSecureConnection {
-            throw FoyerError.list("macOS only allows secure addresses. Try \(label) with https in place of http.")
+            throw FoyerError.list("The system blocked this connection. Try \(label) with https in place of http.")
         } catch is URLError {
             throw FoyerError.unreachable(label)
         }

@@ -262,7 +262,7 @@ final class AppModel {
 
     func signOut() {
         liveTV.player.stop()
-        if PlayerModel.shared.item != nil { PlayerModel.shared.stop() }
+        if PlayerModel.shared.item != nil { PlayerChrome.shared.close() }
         defaults.removeObject(forKey: "activeProvider")
         kinoSession = UUID(); kinoClient = nil
         Keychain.write("kino.tokens", nil)

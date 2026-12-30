@@ -159,3 +159,61 @@ describe("Live TV", () => {
     } finally { await send("session", undefined, "DELETE"); }
   });
 });
+
+describe("Live TV provider groups", () => {
+  it("pages 932 groups without losing duplicate stations or counting dividers", async () => {
+    vi.stubEnv("FOYER_ALLOW_LAN", "1");
+    const names = ["US| Metro ᴴᴰ/ᴿᴬᵂ ⁶⁰ᶠᵖˢ", "CA| SPORTS PPV ⱽᴵᴾ", "4K| RELAX ᵁᴴᴰ ³⁸⁴⁰ᴾ ☼"];
+    const categories = Array.from({ length: 932 }, (_, i) => ({ category_id: i + 1, category_name: names[i] || "Group " + i }));
+    const local = "US: MÉTRO NET [DETROIT MI]";
+    const url = await listen((req, res) => {
+      const action = new URL(req.url, url).searchParams.get("action");
+      if (action === "get_live_categories") return res.end(JSON.stringify(categories));
+      if (action === "get_live_streams") {
+        const stations = Array.from({ length: 30_000 }, (_, i) => ({
+          stream_id: i + 1, category_id: i < 293 ? 1 : 2 + (i - 293) % 931,
+          name: i < 2 ? local : i === 2 ? "US: MÉTRO NET [TOLEDO OH]" : "Station " + (i + 1),
+        }));
+        stations.unshift({ stream_id: 30_001, name: "##### METRO ᴴᴰ/ᴿᴬᵂ ⁶⁰ᶠᵖˢ #####", category_id: 1 });
+        return res.end(JSON.stringify(stations));
+      }
+      if (action === "get_short_epg") return res.end(JSON.stringify({ epg_listings: [] }));
+      return res.end(JSON.stringify({ user_info: { auth: 1, status: "Active" } }));
+    });
+    const { send } = browser(await listen(createIptvHandler()));
+    try {
+      const { source } = await send("session", { kind: "xtream", url, username: "demo", password: "demo" });
+      expect(source.count).toBe(30_000);
+      expect(source.groups).toHaveLength(932);
+      expect(source.groups[0]).toMatchObject({ name: names[0], region: "US", label: "Metro", quality: "HD/RAW 60fps", count: 293 });
+      const matching = await send("stations", { region: "US", q: "DETROIT- MI   metronet 60 fps" });
+      expect(matching.total).toBe(2);
+      expect(matching.items.map(r => r.id)).toEqual(["1", "2"]);
+      expect(matching.items[0]).toMatchObject({ variantCount: 2, variantIndex: 1 });
+      expect((await send("stations", { ids: ["2"] })).items[0]).toMatchObject({ variantCount: 2, variantIndex: 2 });
+      expect((await send("stations", { ids: ["3"] })).items[0].variantCount).toBeUndefined();
+      expect(matching.items[0]).toMatchObject({ name: local, group: names[0], region: "US", label: "MÉTRO NET",
+        location: "DETROIT MI", groupLabel: "Metro", groupId: "1", quality: "HD/RAW 60fps" });
+      expect((await send("stations", { region: "US" })).total).toBe(293);
+      expect((await send("stations", { region: "CA", ids: ["1"] })).total).toBe(0);
+      expect((await send("stations", { q: "raw 60fps", group: "1", offset: 292 })).items[0].id).toBe("293");
+      expect((await send("stations", { offset: 29999 })).items[0].id).toBe("30000");
+      expect((await send("guide", { ids: ["30001"] })).programmes).toEqual({});
+    } finally { await send("session", undefined, "DELETE"); }
+  }, 15_000);
+
+  it("retains separately selectable copies of identical M3U entries", async () => {
+    vi.stubEnv("FOYER_ALLOW_LAN", "1");
+    const feed = '#EXTINF:-1 tvg-id="metro" group-title="US| Local",US: METRO NEWS\n/metro.m3u8\n';
+    const url = await listen((_, res) => res.end("#EXTM3U\n" + feed.repeat(3)));
+    const { send } = browser(await listen(createIptvHandler()));
+    try {
+      const { source } = await send("session", { kind: "m3u", url });
+      expect(source.count).toBe(3);
+      const { items } = await send("stations", { group: source.groups[0].id });
+      expect(new Set(items.map(s => s.id)).size).toBe(3);
+      expect(items.map(s => s.variantIndex)).toEqual([1, 2, 3]);
+      expect(items.every(s => s.variantCount === 3)).toBe(true);
+    } finally { await send("session", undefined, "DELETE"); }
+  });
+});

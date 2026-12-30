@@ -24,7 +24,7 @@ struct RootView: View {
         #if DEBUG
         .onReceive(NotificationCenter.default.publisher(for: .openLivePlayerDemo)) { _ in openWindow(id: "live-player") }
         #endif
-        .onReceive(NotificationCenter.default.publisher(for: .openPlayerWindow)) { _ in openWindow(id: "player") }
+        .onReceive(NotificationCenter.default.publisher(for: .openPlayerWindow)) { _ in PlayerChrome.shared.present(app: app) }
     }
 }
 

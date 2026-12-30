@@ -27,6 +27,14 @@ final class PlayerModel {
     private(set) var isBuffering = true
     private(set) var hasStarted = false
     private(set) var upNextCountdown: Int?
+    var useIntroDB = UserDefaults.standard.object(forKey: "useIntroDB") as? Bool ?? true {
+        didSet {
+            defaults.set(useIntroDB, forKey: "useIntroDB")
+            refreshIntros()
+        }
+    }
+    private var supplementalIntros: [Marker] = []
+    @ObservationIgnored private var introTask: Task<Void, Never>?
 
     // How it sounds and looks
     var volume: Double { didSet { core?.set("volume", volume); defaults.set(volume, forKey: "volume") } }
@@ -34,7 +42,7 @@ final class PlayerModel {
     var speed = 1.0 { didSet { core?.set("speed", speed) } }
     var audioDelay = 0.0 { didSet { core?.set("audio-delay", audioDelay) } }
     var subtitleDelay = 0.0 { didSet { core?.set("sub-delay", subtitleDelay) } }
-    var fill = Fill.fit { didSet { applyFill() } }
+    var fill = Fill.fit { didSet { applyFill(); PlayerChrome.shared.applyShape() } }
     var showsStats = false
     /// Moves subtitles above the controls while those are on screen.
     var liftsSubtitles = false { didSet { if liftsSubtitles != oldValue { core?.set("sub-pos", liftsSubtitles ? 84.0 : 100.0) } } }
@@ -46,7 +54,7 @@ final class PlayerModel {
 
     private(set) var core: MPVCore?
     @ObservationIgnored private weak var app: AppModel?
-    @ObservationIgnored private var tracks: [MPVTrack] = []
+    private var tracks: [MPVTrack] = []
     @ObservationIgnored private var queue: [MediaItem] = []
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var heartbeat: Task<Void, Never>?
@@ -58,14 +66,38 @@ final class PlayerModel {
 
     var isActive: Bool { item != nil }
     var part: MediaPart? { item?.versions.indices.contains(version) == true ? item?.versions[version].parts.first : nil }
-    var audioStreams: [MediaStream] { part?.streams(.audio) ?? [] }
-    var subtitleStreams: [MediaStream] { part?.streams(.subtitle) ?? [] }
+    var audioStreams: [MediaStream] { streams(.audio) }
+    var subtitleStreams: [MediaStream] { streams(.subtitle) }
+
+    private func streams(_ kind: MediaStream.Kind) -> [MediaStream] {
+        if let listed = part?.streams(kind), !listed.isEmpty { return listed }
+        guard source?.method == .directPlay else { return [] }
+        return tracks.filter { $0.type == (kind == .audio ? "audio" : "sub") }.map { track in
+            let language = track.lang.flatMap { Locale.current.localizedString(forLanguageCode: $0) ?? $0 }
+            let name = track.title ?? language ?? (kind == .audio ? "Audio \(track.id)" : "Subtitle \(track.id)")
+            let label = [name, track.codec?.uppercased()].compactMap { $0 }.joined(separator: " · ")
+            return MediaStream(id: track.id, kind: kind, label: label, codec: track.codec, selected: track.selected)
+        }
+    }
     var chapters: [Chapter] { item?.chapters ?? [] }
 
     /// The intro or credits currently on screen.
     var marker: Marker? {
-        let now = Int(position * 1000)
-        return item?.markers.first { $0.kind != nil && now >= $0.start && now < $0.end - 1000 }
+        guard hasStarted, error == nil, duration > 0, upNextCountdown == nil else { return nil }
+        return item?.activeMarker(at: Int(position * 1000), duration: Int((duration * 1000).rounded()), supplementalIntros: supplementalIntros)
+    }
+
+    private func refreshIntros() {
+        introTask?.cancel()
+        supplementalIntros = []
+        guard useIntroDB, let server, let item, !item.hasIntro, item.versions.indices.contains(version) else { return }
+        let show = item.grandparentRatingKey.flatMap { app?.index[$0] }
+        let duration = item.versions[version].duration ?? item.duration
+        introTask = Task {
+            let intros = await TheIntroDB.shared.intros(for: item, duration: duration, indexedShow: show, provider: server)
+            guard !Task.isCancelled else { return }
+            supplementalIntros = intros
+        }
     }
 
     private init() {
@@ -106,6 +138,7 @@ final class PlayerModel {
                 self.copies = copies
                 self.item = chosen.item
                 version = chosen.version
+                refreshIntros()
                 expectSize()
                 chooseInitialStreams()
                 if resumeDetail, let offset = chosen.item.viewOffset { position = Double(offset) / 1000 }
@@ -125,6 +158,7 @@ final class PlayerModel {
     }
 
     private func resetState() {
+        introTask?.cancel(); introTask = nil; supplementalIntros = []
         error = nil; source = nil; next = nil; tracks = []
         position = 0; cachedUntil = 0; hasStarted = false; isBuffering = true; isPaused = false
         upNextCountdown = nil; dismissedUpNext = false; countdown?.cancel()
@@ -205,11 +239,11 @@ final class PlayerModel {
     func togglePause() { setPaused(!isPaused) }
     func setPaused(_ paused: Bool) { core?.set("pause", paused) }
 
-    func seek(to seconds: Double) {
+    func seek(to seconds: Double, exact: Bool = false) {
         let target = max(0, min(seconds, max(0, duration - 0.5)))
         position = target
         pendingSeek = target
-        core?.command("seek", String(target), "absolute")
+        core?.command("seek", String(target), exact ? "absolute+exact" : "absolute")
         if target < duration - 1 { dismissedUpNext = false; cancelUpNext(dismiss: false) }
         updateNowPlaying()
     }
@@ -218,7 +252,8 @@ final class PlayerModel {
 
     func skipMarker() {
         guard let marker else { return }
-        if marker.kind == .credits, marker.isFinal, next != nil { playNext() } else { seek(to: Double(marker.end) / 1000) }
+        if marker.kind == .credits, marker.isFinal, next != nil { playNext() }
+        else { seek(to: Double(marker.end) / 1000, exact: marker.kind == .intro) }
     }
 
     func stepChapter(_ direction: Int) {
@@ -251,11 +286,13 @@ final class PlayerModel {
 
     func selectAudio(_ stream: MediaStream) {
         audioID = stream.id
+        if part?.streams(.audio).isEmpty == true { core?.set("aid", String(stream.id)); return }
         changeStreams(audio: stream.id)
     }
 
     func selectSubtitle(_ stream: MediaStream?) {
         subtitleID = stream?.id
+        if part?.streams(.subtitle).isEmpty == true { core?.set("sid", stream.map { String($0.id) } ?? "no"); return }
         changeStreams(subtitle: stream?.id ?? 0)
     }
 
@@ -280,6 +317,7 @@ final class PlayerModel {
     private func applyStreams() {
         guard source?.method == .directPlay else { return }
         func trackID(_ stream: MediaStream, _ type: String) -> Int? {
+            if part?.streams(stream.kind).isEmpty == true { return stream.id }
             if stream.key != nil {
                 let url = source?.externalSubtitles.first { $0.streamID == stream.id }?.url.absoluteString
                 return tracks.first { $0.type == type && $0.externalFilename == url }?.id
@@ -305,6 +343,7 @@ final class PlayerModel {
         guard copy.id != self.copy?.id else { return }
         item = copy.item
         version = copy.version
+        refreshIntros()
         chooseInitialStreams()
         Task { await reopen() }
     }
@@ -337,6 +376,8 @@ final class PlayerModel {
             updateNowPlaying()
         case .tracks(let tracks):
             self.tracks = tracks
+            if part?.streams(.audio).isEmpty == true { audioID = tracks.first { $0.type == "audio" && $0.selected }?.id }
+            if part?.streams(.subtitle).isEmpty == true { subtitleID = tracks.first { $0.type == "sub" && $0.selected }?.id }
             // Sidecar subtitles turn up a moment after the file itself.
             if hasStarted { applyStreamsIfNeeded() }
         case .time(let seconds):

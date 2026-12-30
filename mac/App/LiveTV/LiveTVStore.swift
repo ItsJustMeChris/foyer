@@ -10,6 +10,31 @@ final class LiveTVStore {
     private(set) var catalogue: LiveCatalogue?
     private(set) var matches = [Int]()
     private(set) var favourites = Set<String>()
+    private(set) var pinnedGroups = Set<String>()
+    private(set) var directory = LiveDirectory()
+    private(set) var sectionByID: [String: LiveSection] = [:]
+    private(set) var preferred: [Int: Int] = [:]
+    var separateFeeds = false
+    var rowIndices: [Int] { separateFeeds ? matches : directory.rows }
+    var focused: Int? { selection ?? rowIndices.first.map(activeFeed) }
+
+    func activeFeed(_ leader: Int) -> Int {
+        guard !separateFeeds, let chosen = preferred[leader], directory.feeds[leader]?.contains(chosen) == true else { return leader }
+        return chosen
+    }
+
+    func selectFeed(_ index: Int, leader: Int) {
+        preferred[leader] = index
+        selection = index
+    }
+
+    func pinGroup(_ group: String) {
+        guard let source else { return }
+        if !pinnedGroups.insert(group).inserted { pinnedGroups.remove(group) }
+        if remembered { UserDefaults.standard.set(Array(pinnedGroups), forKey: pinKey(source.id)) }
+    }
+
+    private func pinKey(_ id: UUID) -> String { "live.pinned.\(id.uuidString)" }
     private(set) var revision = UUID()
     private(set) var loading = false
     private(set) var error: String?
@@ -80,11 +105,21 @@ final class LiveTVStore {
             query = ""
             group = nil
             tab = .now
-            if previous.id != fresh.source.id { UserDefaults.standard.removeObject(forKey: favouriteKey(previous.id)) }
+            if previous.id != fresh.source.id {
+                UserDefaults.standard.removeObject(forKey: favouriteKey(previous.id))
+                UserDefaults.standard.removeObject(forKey: pinKey(previous.id))
+            }
         }
         let sameAccount = source?.id == fresh.source.id && catalogue != nil
         source = fresh.source
         catalogue = fresh
+        sectionByID = Dictionary(uniqueKeysWithValues: fresh.sections.map { ($0.id, $0) })
+        if !sameAccount { pinnedGroups = Set(UserDefaults.standard.stringArray(forKey: pinKey(fresh.source.id)) ?? []) }
+        pinnedGroups.formIntersection(fresh.groups)
+        if remembered { UserDefaults.standard.set(Array(pinnedGroups), forKey: pinKey(fresh.source.id)) }
+        else { UserDefaults.standard.removeObject(forKey: pinKey(fresh.source.id)) }
+        preferred = [:]
+        directory = LiveDirectory()
         let key = favouriteKey(fresh.source.id)
         if !sameAccount { favourites = Set(UserDefaults.standard.stringArray(forKey: key) ?? []) }
         if remembered { UserDefaults.standard.set(Array(favourites), forKey: key) }
@@ -102,7 +137,14 @@ final class LiveTVStore {
         connecting?.cancel()
         filtering?.cancel()
         player.stop()
-        if let source { UserDefaults.standard.removeObject(forKey: favouriteKey(source.id)) }
+        if let source {
+            UserDefaults.standard.removeObject(forKey: favouriteKey(source.id))
+            UserDefaults.standard.removeObject(forKey: pinKey(source.id))
+        }
+        pinnedGroups = []
+        sectionByID = [:]
+        directory = LiveDirectory()
+        preferred = [:]
         Keychain.write(key, nil)
         loading = false
         source = nil
@@ -131,7 +173,9 @@ final class LiveTVStore {
             do {
                 if delay { try await Task.sleep(for: .milliseconds(150)) }
                 let indices = try await catalogue.matching(query, group: group, favourites: tab == .favourites ? favourites : nil)
+                let rows = try await catalogue.directory(indices)
                 try Task.checkCancellation()
+                directory = rows
                 matches = indices
                 if let selection, !indices.contains(selection) { self.selection = nil }
             } catch {}

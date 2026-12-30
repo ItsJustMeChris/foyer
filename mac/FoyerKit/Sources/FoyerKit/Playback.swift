@@ -67,9 +67,8 @@ extension PlexServer {
             throw FoyerError.playback("The server has no playable file for “\(item.title)”.")
         }
         let file = item.versions[media].parts[part]
-        let session = UUID().uuidString.lowercased()
-
         if quality == .original {
+            let session = UUID().uuidString.lowercased()
             let subtitles = file.streams(.subtitle).compactMap { s -> PlaybackSource.ExternalSubtitle? in
                 guard let key = s.key else { return nil }
                 return .init(streamID: s.id, url: url(key, authenticated: true), title: s.label, language: s.languageTag)
@@ -77,6 +76,16 @@ extension PlexServer {
             return PlaybackSource(url: url(file.key, authenticated: true), method: .directPlay, sessionID: session, externalSubtitles: subtitles)
         }
 
+        return try await streamingSource(for: item, media: media, part: part, quality: quality)
+    }
+
+    /// For native players which cannot open the original container. With no bitrate
+    /// limit Plex may repackage the original video into HLS without transcoding.
+    public func streamingSource(for item: MediaItem, media: Int, part: Int = 0, quality: PlaybackQuality) async throws -> PlaybackSource {
+        guard item.versions.indices.contains(media), item.versions[media].parts.indices.contains(part) else {
+            throw FoyerError.playback("The server has no playable file for “\(item.title)”.")
+        }
+        let session = UUID().uuidString.lowercased()
         let query = Self.transcodeQuery(ratingKey: item.ratingKey, media: media, part: part, quality: quality,
                                         session: session, isLocal: isLocal)
         let headers = ["X-Plex-Session-Identifier": session, "X-Plex-Client-Profile-Name": "Generic",

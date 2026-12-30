@@ -3,7 +3,9 @@
 <plist version="1.0">
 <dict>
     <key>NSLocalNetworkUsageDescription</key>
-    <string>Foyer connects to your local TV provider to load stations and watch live streams.</string>
+    <string>Foyer connects to your Plex server and TV provider to load your library and play video.</string>
+    <key>UIBackgroundModes</key>
+    <array><string>audio</string></array>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>

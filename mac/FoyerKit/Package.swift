@@ -5,11 +5,11 @@ import PackageDescription
 // No dependencies, so `swift test` stays fast.
 let package = Package(
     name: "FoyerKit",
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS(.v26), .iOS(.v26)],
     products: [.library(name: "FoyerKit", targets: ["FoyerKit"])],
     targets: [
         .target(name: "LiveHTTP", linkerSettings: [.linkedLibrary("curl")]),
-        .target(name: "FoyerKit", dependencies: ["LiveHTTP"], resources: [.copy("Resources/channels.json")]),
+        .target(name: "FoyerKit", dependencies: [.target(name: "LiveHTTP", condition: .when(platforms: [.macOS]))], resources: [.copy("Resources/channels.json")]),
         .testTarget(name: "FoyerKitTests", dependencies: ["FoyerKit"]),
     ]
 )

@@ -22,6 +22,7 @@ private struct PlaybackSettings: View {
 
     var body: some View {
         @Bindable var app = app
+        @Bindable var player = player
         Form {
             Section {
                 Toggle("Show each title once", isOn: $app.mergesCopies)
@@ -33,6 +34,10 @@ private struct PlaybackSettings: View {
                 Text("Original plays the file as it is. The rest ask your server to convert it, which helps on slow connections.").font(.callout).foregroundStyle(.secondary)
             }
             Toggle("Play the next episode automatically", isOn: $autoplay)
+            Section {
+                Toggle("Find missing intros with TheIntroDB", isOn: $player.useIntroDB)
+                Text("Shows Skip Intro when a match is found. Sends the film or series ID, episode numbers and runtime to TheIntroDB.").font(.callout).foregroundStyle(.secondary)
+            }
             Toggle("Use HDR on displays that support it", isOn: $hdr)
             Text("Applies the next time you start a video.").font(.callout).foregroundStyle(.secondary)
         }

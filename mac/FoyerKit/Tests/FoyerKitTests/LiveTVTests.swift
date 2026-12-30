@@ -151,3 +151,55 @@ private func account() -> LiveSource {
     #expect(LiveNetwork.failure(URLError(.serverCertificateUntrusted)) == .tls)
     #expect(LiveNetwork.failure(URLError(.cannotConnectToHost)) == .network)
 }
+
+@Test func liveStationLabelsPreserveFeedIdentity() async throws {
+    let groups = Data(#"[{"category_id":8,"category_name":"US| METRO ᴴᴰ/ᴿᴬᵂ ⁶⁰ᶠᵖˢ"}]"#.utf8)
+    let raw = Data(#"""
+    [
+      {"stream_id":1,"category_id":8,"name":"##### METRO #####"},
+      {"stream_id":2,"category_id":8,"name":"US: METRO NEWS. UHD"},
+      {"stream_id":3,"category_id":8,"name":"US: METRO NET [MONTRÉAL QC] HD"},
+      {"stream_id":4,"category_id":8,"name":"US: METRO NET [MONTRÉAL QC] HD"},
+      {"stream_id":5,"category_id":8,"name":"US: METRO SPORTS 2 4K"}
+    ]
+    """#.utf8)
+    let stations = try LiveCatalogue.xtream(raw, categories: groups)
+    #expect(stations.map(\.id) == ["2", "3", "4", "5"])
+    let source = account()
+    let library = try LiveCatalogue(stations: stations, source: source, guide: LiveGuide(source, session: .shared))
+    let section = try #require(library.sections.first)
+    #expect(section.count == 4)
+    #expect(section.title == "METRO")
+    #expect(section.region == "US")
+    #expect(section.quality == "HD/RAW 60fps")
+    #expect(section.matches("raw us"))
+    #expect(stations[0].displayName == "METRO NEWS")
+    #expect(stations[0].quality == "UHD")
+    #expect(stations[1].location == "MONTRÉAL QC")
+    #expect(stations[1].quality == "HD")
+    #expect(stations[1].displayName == "METRO NET")
+    #expect(stations[3].displayName == "METRO SPORTS 2")
+    #expect(try await library.matching("montreal metro", group: section.id, favourites: nil) == [1,2])
+    #expect(try await library.matching("sports 4k", group: nil, favourites: ["5"]) == [3])
+}
+
+@Test func liveGroupingKeepsMarketsAndFavouritesSeparate() async throws {
+    let data = Data(#"""
+    [
+      {"stream_id":1,"name":"US: METRO NEWS HD","category_id":"9"},
+      {"stream_id":2,"name":"US: METRO NEWS 4K","category_id":"9"},
+      {"stream_id":3,"name":"US: METRO NEWS [AUSTIN TX]","category_id":"9"},
+      {"stream_id":4,"name":"US: METRO NEWS [DENVER CO]","category_id":"9"},
+      {"stream_id":5,"name":"US: METRO NEWS HD","category_id":"10"}
+    ]
+    """#.utf8)
+    let source = account()
+    let tv = try LiveCatalogue(stations: LiveCatalogue.xtream(data, categories: nil), source: source, guide: LiveGuide(source, session: .shared))
+    let rows = try await tv.directory(Array(tv.stations.indices))
+    #expect(rows.rows == [0,2,3,4])
+    #expect(rows.feeds[0] == [0,1])
+    let filtered = try await tv.matching("metro", group: nil, favourites: ["2","3"])
+    let saved = try await tv.directory(filtered)
+    #expect(saved.rows == [1,2])
+    #expect(saved.feeds.isEmpty)
+}

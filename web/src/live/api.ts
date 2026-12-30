@@ -1,24 +1,30 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
+interface FeedLabel { label?: string; region?: string; quality?: string }
+export interface Group extends FeedLabel { id: string; name: string; count: number }
 export interface Source {
   id: string;
   kind: "xtream" | "m3u";
   name: string;
   count: number;
-  groups: { id: string; name: string; count: number }[];
+  groups: Group[];
   guide: boolean;
 }
-export interface Station {
+export interface Station extends FeedLabel {
   id: string;
   number: string;
   name: string;
   group: string;
+  groupLabel?: string;
+  location?: string;
+  variantIndex?: number;
+  variantCount?: number;
   logo?: string;
   format?: "hls" | "ts" | "file";
 }
 export interface Programme { title: string; start: number; end: number; description?: string; image?: string }
-export interface Filter { group?: string; q?: string; ids?: string[] }
+export interface Filter { region?: string; group?: string; q?: string; ids?: string[] }
 export interface Page { items: Station[]; total: number }
 export type Schedule = Record<string, Programme[]>;
 export type Status = { source: Source | null };
@@ -34,6 +40,12 @@ export async function request<T>(path: string, body?: object, signal?: AbortSign
   return data;
 }
 
+// Keep established abbreviations intact while easing the all-caps provider lists.
+export function displayName(s: string) {
+  if (s !== s.toUpperCase()) return s;
+  return s.replace(/\b[A-Z]{4,}\b/g, w => /^(ESPN|CNBC|MSNBC|HDTV|BEIN|WWE|CCTV|CBBC|TSN|NFL|NCAA|NASA|MOTOGP)$/.test(w)
+    ? w : w[0] + w.slice(1).toLowerCase());
+}
 export const time = (seconds: number) => new Date(seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 export const current = (list: Programme[] | undefined, now: number) => list?.find(p => p.start <= now && p.end > now);
 export function useDebounce<T>(value: T, ms: number) {

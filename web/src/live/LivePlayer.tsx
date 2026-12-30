@@ -2,7 +2,7 @@ import "./player.css";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../ui/icons.tsx";
 import { current, time, useGuide, useStations, type Station } from "./api.ts";
-import { Star, Stations, type Controls } from "./Stations.tsx";
+import { Star, Stations, stationTitle, type Controls } from "./Stations.tsx";
 
 type Props = Controls & {id: string; back: () => void};
 
@@ -135,7 +135,7 @@ function Playback(props: Props & {station:Station}) {
   return <div className="tv-stage" ref={stage} data-awake={awake || drawer || waiting || paused || !!problem}
     onPointerMove={wake} onPointerDown={wake} onFocus={wake}>
     <header><button className="icon-button" aria-label="Back to Live TV" onClick={back}><Icon name="left" size={24}/></button>
-      <span className="brand">Foyer</span><b>{station.number} &nbsp; {station.name}</b>{button}</header>
+      <span className="brand">Foyer</span><b>{station.number} &nbsp; {stationTitle(station)}{station.quality && <span className="tv-quality">{station.quality}</span>}</b>{button}</header>
     <div className="tv-picture">
       <video ref={ref} playsInline controls={native} onPlaying={() => {pause(false);wait(false);}}
         onClick={() => { if(!native) wake(); }} onDoubleClick={full} onPause={() => pause(true)} onWaiting={() => wait(true)}
@@ -147,7 +147,7 @@ function Playback(props: Props & {station:Station}) {
       </div></div>}
       {!native && !problem && <div className="tv-transport">
         <div className="tv-now">
-          <p>{station.number} &nbsp; {station.name}</p><h2>{programme?.title || station.name}</h2>
+          <p>{station.number} &nbsp; {stationTitle(station)}</p><h2>{programme?.title || stationTitle(station)}</h2>
           {upcoming[0] && <p>Next at {time(upcoming[0].start)} · {upcoming[0].title}</p>}
         </div>
         {seekable && <input aria-label="Seek within live buffer" type="range" min={buffer.start} max={buffer.end} value={buffer.position} step="any"
@@ -168,10 +168,10 @@ function Playback(props: Props & {station:Station}) {
     </div>
     {native && <button className="button quiet tv-custom" onClick={() => controls(false)}>Foyer controls</button>}
     <section className="tv-upcoming">
-      <div><h2>{programme?.title || station.name}</h2><Star {...props}/></div>
-      <p>{programme ? time(programme.start) + " – " + time(programme.end) : station.group}</p>
+      <div><h2>{programme?.title || stationTitle(station)}</h2><Star {...props}/></div>
+      <p>{programme ? time(programme.start) + " – " + time(programme.end) : station.groupLabel || station.group}</p>
       {programme?.description && <p>{programme.description}</p>}
-      {!!upcoming.length && <h3>Up next on {station.name}</h3>}
+      {!!upcoming.length && <h3>Up next on {stationTitle(station)}</h3>}
       {upcoming.slice(0,5).map((p,i) => <div key={i}><strong>{p.title}</strong><small>{time(p.start)}</small></div>)}
       <button className="button quiet" onClick={() => open(true)}><Icon name="chapters"/>Switch station</button>
     </section>

@@ -17,15 +17,6 @@ struct FoyerApp: App {
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands { FoyerCommands(app: app) }
 
-        Window("Player", id: "player") {
-            PlayerWindow().environment(app)
-        }
-        .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1120, height: 630)
-        .restorationBehavior(.disabled)
-        .defaultLaunchBehavior(.suppressed)
-        .commandsRemoved()
-
         Window("Live TV", id: "live-player") {
             LivePlayerWindow().environment(app)
         }
@@ -42,6 +33,7 @@ struct FoyerApp: App {
 private struct FoyerCommands: Commands {
     let app: AppModel
     @State private var player = PlayerModel.shared
+    @State private var chrome = PlayerChrome.shared
 
     var body: some Commands {
         SidebarCommands()
@@ -61,6 +53,13 @@ private struct FoyerCommands: Commands {
         }
         CommandMenu("Playback") {
             Group {
+                Button(chrome.isPinned ? "Unpin Player" : "Pin Player on Top") { chrome.togglePin() }
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
+                    .disabled(chrome.transitioning || chrome.isFullScreen)
+                Button("Minimize Player") { chrome.minimize() }
+                Button(chrome.isFullScreen ? "Exit Full Screen" : "Enter Full Screen") { chrome.toggleFullScreen() }
+                    .disabled(chrome.transitioning)
+                Divider()
                 Button(player.isPaused ? "Play" : "Pause") { player.togglePause() }.keyboardShortcut("p")
                 Button("Next") { player.playNext() }.keyboardShortcut(.rightArrow, modifiers: [.command, .shift]).disabled(player.next == nil)
                 Divider()

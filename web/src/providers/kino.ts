@@ -55,7 +55,7 @@ function seasons(row: Title) {
     const episodes = (season.episodes ?? []).map((video, j) => {
       const index = video.number ?? j + 1, episodeKey = key + "-e" + index;
       const episode: Item = { key: episodeKey, ratingKey: episodeKey, type: "episode", title: video.title || "Episode " + index, index, parentIndex: number,
-        parentRatingKey: key, grandparentRatingKey: show.key, grandparentTitle: show.title, grandparentThumb: show.thumb, grandparentArt: show.art,
+        parentRatingKey: key, grandparentRatingKey: show.key, grandparentTitle: show.title, grandparentThumb: show.thumb, grandparentArt: show.art, seriesGuids: show.Guid,
         thumb: video.thumbnail, summary: video.plot, duration: video.duration ? video.duration * 1000 : undefined, ...progress(video) };
       return { episode, video };
     });

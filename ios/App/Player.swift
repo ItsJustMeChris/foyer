@@ -1,3 +1,4 @@
+import FoyerKit
 import SwiftUI
 import AVKit
 
@@ -17,7 +18,11 @@ struct Player: View {
                     Image(systemName: "chevron.down").frame(width: 44, height: 44)
                 }.glassEffect().accessibilityLabel("Close player")
                 Spacer()
-                Text("\(station.number)   \(station.name.uppercased())").font(.headline).lineLimit(1)
+                VStack(spacing: 3) {
+                    Text("\(station.number)   \(station.displayName)").font(.headline).lineLimit(2)
+                    let variant = [station.place, station.quality].compactMap { $0 }.joined(separator: " · ")
+                    if !variant.isEmpty { Text(variant).font(.caption).foregroundStyle(.secondary) }
+                }.multilineTextAlignment(.center)
                 Spacer()
                 FavouriteButton(station: station).glassEffect()
             }.padding(.horizontal, 16).padding(.vertical, 10)
@@ -44,10 +49,10 @@ struct Player: View {
                                         .buttonStyle(.bordered).buttonBorderShape(.capsule)
                                 }
                             }
-                            Text(schedule.now?.title ?? station.name).font(.largeTitle.bold())
-                            Text(schedule.now == nil ? station.group : schedule.remaining).foregroundStyle(.secondary)
+                            Text(schedule.now?.title ?? station.displayName).font(.largeTitle.bold())
+                            Text(schedule.now == nil ? "No current programme listed" : schedule.remaining).foregroundStyle(.secondary)
                             Divider().padding(.vertical, 8)
-                            Text("Up next on \(station.name)").font(.title3.bold())
+                            Text("Up next on \(station.displayName)").font(.title3.bold())
                             if schedule.later.isEmpty {
                                 Text("No upcoming listings").foregroundStyle(.secondary)
                             }
